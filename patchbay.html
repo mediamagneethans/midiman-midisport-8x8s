@@ -7,80 +7,133 @@
 <style>
 :root{color-scheme:dark;--bg:#17181a;--panel:#212326;--edge:#3b3e43;--text:#eceae6;--muted:#a5a39e;--on:#f2bf5e;--ok:#6fd08c;font:15px/1.4 system-ui,sans-serif}
 *{font-variant-numeric:tabular-nums;box-sizing:border-box}body{margin:0;padding:16px;background:var(--bg);color:var(--text)}
-main{max-width:940px;margin:auto;padding:16px;background:var(--panel);border:1px solid var(--edge);border-radius:8px}
+main{max-width:1200px;margin:auto}
 header{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 16px;margin-bottom:12px}h1{display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px;margin:0;font-size:20px}header>img{margin-left:auto}
-.state{display:flex;align-items:center;gap:8px;color:var(--muted)}.led{width:10px;height:10px;flex:none;border-radius:50%;background:#34373b}.led.on{background:var(--ok)}
-.bar{display:flex;flex-wrap:wrap;gap:8px}.bar span{flex:1}
-button,select{min-height:44px;padding:0 14px;font:inherit;color:var(--text);background:#2e3135;border:1px solid var(--edge);border-radius:6px;cursor:pointer}
-button:disabled,select:disabled{opacity:.45;cursor:default}button.lit{color:#1d1a12;background:var(--on);border-color:var(--on)}
+.state{display:flex;align-items:center;gap:8px;color:var(--muted)}.led{display:block;width:10px;height:10px;flex:none;border-radius:50%;background:#3d4146}.led.on{background:var(--ok);box-shadow:0 0 8px var(--ok)}
+button{font:inherit;color:var(--text);cursor:pointer}button:disabled{opacity:.45;cursor:default}
 :focus-visible{outline:2px solid #7db7ff;outline-offset:1px}
-#status{min-height:42px;margin:8px 0;display:flex;align-items:center}
-.scroll{overflow-x:auto}.grid{display:grid;min-width:560px;grid-template-columns:minmax(120px,1.6fr) repeat(8,minmax(48px,1fr));gap:4px}
-.grid label{display:block;min-width:0;font-size:13px;color:var(--muted)}.grid .out{display:flex;align-items:center;gap:6px}.grid .in{display:grid;grid-template-columns:auto auto 1fr;gap:6px;align-items:center}
-.grid input{width:100%;min-width:0;height:30px;padding:0 5px;font:inherit;font-size:13px;color:var(--text);background:#17181a;border:1px solid var(--edge);border-radius:4px}
-.grid button{min-height:40px;padding:0;background:#17181a}.grid button.lit{background:var(--on)}
-details{margin-top:12px;border-top:1px solid var(--edge)}summary{min-height:44px;display:flex;align-items:center;cursor:pointer}summary::before{content:"\25B8";margin-right:8px}details[open] summary::before{content:"\25BE"}h3{margin:12px 0 4px;font-size:14px}dl{display:grid;grid-template-columns:120px 1fr;gap:12px;margin:0;padding:5px 0;font-size:14px}dt{color:var(--on)}dd{margin:0}
-p.note{margin:12px 0 0;font-size:13px;color:var(--muted)}
+/* The device, as drawn in its manual */
+.unit{display:flex;flex-wrap:wrap;align-items:stretch;justify-content:space-between;gap:4px 0;margin-bottom:8px;padding:8px 12px;background:linear-gradient(#34373c,#292c30);border:1px solid #4a4e54;border-radius:6px}
+.unit>div{display:flex;flex-wrap:wrap;align-items:stretch}
+#back>div:first-child{flex:1}
+.part{display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:6px;min-width:40px;min-height:76px;padding:6px;font-size:12px;line-height:1.2;color:var(--muted);background:none;border:1px solid transparent;border-radius:6px}
+.part:hover{background:#ffffff10}.part[aria-pressed=true]{color:var(--text);background:#ffffff14;border-color:var(--on)}
+.shape{display:flex;align-items:center;gap:5px;height:40px}.shape svg{display:block}.count{display:grid;justify-items:center;gap:4px;width:13px}
+.push{width:24px;height:24px;border-radius:50%;background:#111214;border:2px solid #5a5e65}.unknown{width:10px;height:10px;border-radius:50%;border:1.5px solid #777b82}
+.plug{fill:#111214;stroke:#777b82;stroke-width:1.5}.pin{fill:#9a9ea5}.usb.on .plug{stroke:var(--ok);stroke-width:2.5}
+#info{display:flex;align-items:center;min-height:48px;margin:0 0 12px;padding:0 12px;border-left:3px solid var(--on)}#info b{margin-right:4px;color:var(--on)}
+/* The patchbay */
+.patch{padding:12px;background:var(--panel);border:1px solid var(--edge);border-radius:8px}
+.bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px}.bar .space{flex:1}.bar button{min-width:44px;min-height:44px;padding:0 14px;background:#2e3135;border:1px solid var(--edge);border-radius:6px}
+#programs{display:flex;flex-wrap:wrap;align-items:center;gap:4px}#programs span{margin-right:4px}#programs button{position:relative;min-width:40px;padding:0}#programs button[aria-pressed=true]{background:#50545b;border-color:var(--text)}
+#programs button.changed::after{content:"";position:absolute;top:5px;right:5px;width:7px;height:7px;border-radius:50%;background:var(--on)}.bar button.lit{color:#1d1a12;background:var(--on);border-color:var(--on)}
+#status{min-height:42px;margin:4px 0;display:flex;align-items:center}
+.routes{display:grid;grid-template-columns:minmax(0,220px) minmax(80px,1fr) minmax(0,220px)}.side{display:grid;grid-auto-rows:50px}
+.port{display:flex;align-items:center;gap:8px}.port input{flex:1;width:0;min-width:0;height:34px;padding:0 6px;font:inherit;font-size:14px;color:var(--text);background:var(--bg);border:1px solid var(--edge);border-radius:4px}.outs .port input{text-align:left}
+.jack{flex:none;width:44px;height:44px;padding:0;background:none;border:0;border-radius:50%}.jack svg{display:block}.jack text{fill:var(--text);font-size:13px;font-weight:600;text-anchor:middle}
+.jack:not(:disabled):hover .plug{stroke:var(--text)}.jack[aria-pressed=true] .plug{fill:var(--cable);stroke:var(--cable)}.jack[aria-pressed=true] text,.jack[aria-pressed=true] .pin{fill:#17181a}
+#cables{width:100%;height:400px;display:block}#cables path{fill:none;stroke-width:3;opacity:.35;vector-effect:non-scaling-stroke}#cables path.chosen{stroke-width:6;opacity:1}
+.note{margin:12px 0 0;font-size:13px;color:var(--muted)}
+@media(max-width:1000px){#back>div:first-child{flex-basis:100%}}
+@media(max-width:600px){.unit{padding:6px}.port{gap:4px}.port input{padding:0 4px;font-size:13px}.part{padding:4px 3px;min-width:36px}#info{min-height:92px}#status{min-height:48px}.routes{grid-template-columns:minmax(0,1fr) 84px minmax(0,1fr)}}
 </style>
 </head>
 <body><main>
 <header><h1><img src="/logo/midisport.svg" alt="MIDISPORT 8x8/s" width="263" height="24"> patchbay</h1><img src="/logo/midiman.svg" alt="Midiman" width="136" height="30"><div class="state"><i id="led" class="led"></i><span id="present">Connecting…</span></div></header>
-<div class="bar"><select id="program" aria-label="Program"></select><button id="read" type="button" title="Shows what is in the device and forgets changes that were not written">Read device</button><button id="write" type="button" title="Writes only this program and reads it back">Write to device</button><span></span><button id="save" type="button" title="All eight programs as shown, and the names">Download</button><button id="load" type="button" title="Puts the programs of a file into the grid; write them afterwards">Load file</button><input id="file" type="file" accept=".json,application/json" hidden></div>
+<section class="unit" id="front" aria-label="Front of the device"></section>
+<section class="unit" id="back" aria-label="Back of the device"></section>
+<p id="info" role="status"></p>
+<section class="patch" aria-label="Patchbay">
+<div class="bar"><div id="programs"><span>Program</span></div><button id="read" type="button" title="Shows what is in the device and forgets changes that were not written">Read device</button><button id="write" type="button" title="Writes only this program and reads it back">Write to device</button><span class="space"></span><button id="save" type="button" title="All eight programs as shown, and the names">Download</button><button id="load" type="button" title="Puts the programs of a file on the page; write them afterwards">Load file</button><input id="file" type="file" accept=".json,application/json" hidden></div>
 <p id="status" role="status"></p>
-<div class="scroll"><div id="grid" class="grid"></div></div>
-<p class="note">Rows are inputs, columns are outputs. These programs are used when the MIDISPORT works without a computer. The lamps at the inputs show what comes in, without clock. The lamps at the outputs show everything that this computer sends there, clock too. Not an official product of Midiman or M-Audio; the logos belong to their owner.</p>
-<details><summary>Connections, switches and lamps of the device</summary>
-<h3>Connections</h3>
-<dl><dt>USB</dt><dd>To the computer. Switch the MIDISPORT on first, then connect or start the computer.</dd></dl>
-<dl><dt>PC / Mac Host</dt><dd>The old serial connection. Not needed with USB.</dd></dl>
-<dl><dt>SMPTE In / Out</dt><dd>Time code from and to a tape machine or similar, as sound. Not MIDI.</dd></dl>
-<h3>Mode: press until the lamp you want is on</h3>
-<dl><dt>USB</dt><dd>Lamp pulses steadily: the computer has the ports. Lamp blinks: no computer, and the device works as a patchbay with the chosen program.</dd></dl>
-<dl><dt>PC, Mac</dt><dd>The same, for the old serial connection. Not for USB.</dd></dl>
-<dl><dt>Cable Test</dt><dd>Tests a MIDI cable between In 8 and Out 8 on the front. Lamps stay on: good. Lamps flash: bad or not connected. The rest does not work meanwhile.</dd></dl>
-<dl><dt>Thru</dt><dd>Every input goes to every output, whatever the program says. The computer does not have the ports meanwhile.</dd></dl>
-<h3>MIDI Reset</h3>
-<dl><dt>Short press</dt><dd>Stops hanging notes: sends a reset to all outputs.</dd></dl>
-<dl><dt>Hold</dt><dd>After a second or two, all MIDI In lamps light except one. That one is the number of the program in use. Let go to keep it, or keep holding to step through 1 to 8 and let go at the one you want.</dd></dl>
-<h3>SMPTE: only for time code</h3>
-<dl><dt>Format</dt><dd>The frame rate of the time code: 24, 25, 29.97, 30D (drop frame) or 30. Does nothing while time code is being read or written.</dd></dl>
-<dl><dt>Write</dt><dd>Starts and stops time code at SMPTE Out, also without a computer. Holding it moves the start time up, one hour for each blink. Normally it starts at 01:00:00:00.</dd></dl>
-<dl><dt>Writing lamp</dt><dd>Time code is going out.</dd></dl>
-<dl><dt>Locked lamp</dt><dd>Valid time code is coming in at SMPTE In. With a computer it goes on to it as MIDI Time Code.</dd></dl>
-<p class="note">Without a computer, a program change on channel 16 into In 8 also chooses the program. The device remembers its settings without power. This page cannot show how the switches are set: the manual does not describe that part of the messages.</p></details>
+<div class="routes"><div id="ins" class="side"></div><svg id="cables" viewBox="0 0 100 400" preserveAspectRatio="none" aria-hidden="true"></svg><div id="outs" class="side outs"></div></div>
+</section>
+<p class="note">The device uses these programs when it works without a computer. Not an official product of Midiman or M-Audio; the logos belong to their owner.</p>
 </main>
 <script>
-const $=id=>document.getElementById(id),drafts={},cells=[],lamps=[],outLamps=[],fields={inputs:[],outputs:[]};
-let state=null,note='',sending=false;
+const $=id=>document.getElementById(id),drafts={},ins=[],outs=[],inLamps=[],outLamps=[],fields={inputs:[],outputs:[]};
+const COLOURS=['#f2bf5e','#6fb7ff','#ff7d6e','#c79bff','#4fd6cf','#ff9ed2','#d6e36a','#d9d9d9'],ROW=50;
+let state=null,note='',sending=false,number=1,input=0;
 const el=(tag,text='',cls='')=>{const e=document.createElement(tag);e.textContent=text;e.className=cls;return e};
 const same=(a,b)=>!!a&&!!b&&a.every((outs,i)=>outs.length===b[i].length&&outs.every(o=>b[i].includes(o)));
 const valid=r=>Array.isArray(r)&&r.length===8&&r.every(outs=>Array.isArray(outs)&&new Set(outs).size===outs.length&&outs.every(o=>Number.isInteger(o)&&o>0&&o<9));
-const program=()=>+$('program').value;
+const program=()=>number;
+
+// The drawing of the device. Only the In and Out lamps and USB are live: the
+// device does not tell in a known way how its other lamps and switches are set.
+const din=(size,text='')=>`<svg width="${size}" height="${size}" viewBox="0 0 44 44"><circle class="plug" cx="22" cy="22" r="19"/>${[[8,21],[12,30],[22,35],[32,30],[36,21]].map(([x,y])=>`<circle class="pin" cx="${x}" cy="${y}" r="2"/>`).join('')}<text x="22" y="24">${text}</text></svg>`;
+const hole=`<svg width="30" height="30" viewBox="0 0 30 30"><circle class="plug" cx="15" cy="15" r="12"/><circle class="pin" cx="15" cy="15" r="4"/></svg>`;
+const serial=`<svg width="28" height="28" viewBox="0 0 28 28"><circle class="plug" cx="14" cy="14" r="12"/>${[[10,8],[14,8],[18,8],[7,14],[14,14],[21,14],[11,20],[17,20]].map(([x,y])=>`<circle class="pin" cx="${x}" cy="${y}" r="1.6"/>`).join('')}</svg>`;
+const usb=`<svg width="28" height="28" viewBox="0 0 28 28"><path class="plug" d="M7 4H21L25 9V24H3V9Z"/><rect class="pin" x="9" y="12" width="10" height="6"/></svg>`;
+const push='<i class="push"></i>',lamp='<i class="unknown"></i>';
+const PARTS={
+  front:[[
+    ['In 8',din(38),'MIDI In 8','For the instrument you connect often. A program change on channel 16 here also chooses the program, when there is no computer.'],
+    ['Out 8',din(38),'MIDI Out 8','The eighth output, on the front.'],
+    ['Reset',push,'MIDI Reset','A short press stops hanging notes. Hold it to choose a program: the one MIDI In lamp that stays dark is its number.'],
+    ['MIDI In','in','MIDI In lamps','Light up when something comes in. On this page without clock.'],
+    ['MIDI Out','out','MIDI Out lamps','Light up when the computer sends something, clock too.']],[
+    ['Write',push,'Write','Starts and stops time code at SMPTE Out. Hold it to start later, one hour for each blink.'],
+    ['Writing',lamp,'Writing','Lights up while time code goes out.'],
+    ['Locked',lamp,'Locked','Lights up when valid time code comes in at SMPTE In.'],
+    ['Format',push,'Format','Chooses the frame rate of the time code.'],
+    ['24 · 25 · 29.97 · 30D · 30',lamp.repeat(5),'Format lamps','Show the frame rate of the time code. 30D is drop frame.'],
+    ['Mode',push,'Mode','Press until the lamp you want is on. For this page that is USB.'],
+    ['USB',lamp,'Mode USB','Pulses steadily when the computer uses the ports. Blinks when the device works by itself, with the chosen program.'],
+    ['PC',lamp,'Mode PC','For the old serial connection to a PC.'],
+    ['Mac',lamp,'Mode Mac','For the old serial connection to a Mac.'],
+    ['Cable',lamp,'Mode Cable Test','Tests a MIDI cable from In 8 to Out 8. The lamps stay on when it is good and flash when it is not.'],
+    ['Thru',lamp,'Mode Thru','Sends every input to every output, without the programs and without the computer.'],
+    ['Power',push,'Power','Switches the device on. Do this before you start the computer.']]],
+  back:[[
+    ['9V DC',hole,'Power supply','9 volt DC, 500 mA.'],
+    ['SMPTE In / Out',hole+hole,'SMPTE In and Out','Time code from and to a tape machine, for example. This is sound, not MIDI.'],
+    ['PC / Mac',serial,'PC / Mac Host','The old serial connection. Not needed with USB.'],
+    ['USB',usb,'USB','To the computer. The edge is green on this page when the device is found.']],[
+    ['MIDI In 1 – 7',din(38).repeat(7),'MIDI In 1 to 7','From the MIDI Out of your instruments.']],[
+    ['MIDI Out 1 – 7',din(38).repeat(7),'MIDI Out 1 to 7','To the MIDI In of your instruments.']]]};
+const live={in:[],out:[]};let usbPart;
+for(const side in PARTS)for(const group of PARTS[side]){const box=el('div');$(side).append(box);
+  for(const [label,shape,name,text] of group){const b=el('button','','part'),s=el('span','','shape');b.type='button';b.setAttribute('aria-pressed',false);
+    if(live[shape])for(let i=0;i<8;i++){const c=el('span',i+1,'count'),l=el('i','','led');live[shape].push(l);c.prepend(l);s.append(c)}else s.innerHTML=shape;
+    if(shape===usb){usbPart=b;b.classList.add('usb')}
+    b.append(s,el('span',label));b.setAttribute('aria-label',name);box.append(b);
+    b.onclick=()=>{document.querySelectorAll('.part').forEach(p=>p.setAttribute('aria-pressed',p===b));const line=el('span');line.append(el('b',name+'. '),text);$('info').replaceChildren(line)}}}
+$('info').textContent='Click a part of the device to see what it does. Only the green lamps are live.';
+
 function field(kind,i,text){const f=el('input');f.placeholder='name';f.setAttribute('aria-label',text+' name');f.onchange=()=>post('names',{inputs:fields.inputs.map(x=>x.value),outputs:fields.outputs.map(x=>x.value)});fields[kind][i]=f;return f}
-for(let n=1;n<9;n++)$('program').append(new Option('Program '+n,n));
-$('grid').append(el('div'));
-for(let o=0;o<8;o++){const l=el('label'),t=el('span','','out');outLamps.push(el('i','','led'));t.append(outLamps[o],'Out '+(o+1));l.append(t,field('outputs',o,'Output '+(o+1)));$('grid').append(l)}
-for(let i=0;i<8;i++){const l=el('label','','in');lamps.push(el('i','','led'));l.append(lamps[i],'In '+(i+1),field('inputs',i,'Input '+(i+1)));$('grid').append(l);
-  cells.push(Array.from({length:8},(_,o)=>{const b=el('button');b.type='button';b.onclick=()=>toggle(i,o+1);$('grid').append(b);return b}))}
+const programs=Array.from({length:8},(_,i)=>{const b=el('button',i+1);b.type='button';b.setAttribute('aria-label','Program '+(i+1));b.onclick=()=>{number=i+1;note='';show()};$('programs').append(b);return b});
+function port(i){const b=el('button','','jack');b.type='button';b.innerHTML=din(44,i+1);return b}
+for(let i=0;i<8;i++){
+  const a=el('div','','port'),b=el('div','','port'),from=port(i),to=port(i);inLamps.push(el('i','','led'));outLamps.push(el('i','','led'));
+  from.style.setProperty('--cable',COLOURS[i]);from.setAttribute('aria-label','Input '+(i+1));from.onclick=()=>{input=i;show()};to.onclick=()=>toggle(input,i+1);
+  a.append(inLamps[i],field('inputs',i,'Input '+(i+1)),from);b.append(to,field('outputs',i,'Output '+(i+1)),outLamps[i]);$('ins').append(a);$('outs').append(b);ins.push(from);outs.push(to)}
+function draw(routes){
+  const paths=[];(routes||[]).forEach((to,i)=>to.forEach(o=>paths.push([i,o-1])));paths.sort((a,b)=>(a[0]===input)-(b[0]===input));
+  const key=JSON.stringify([paths,input]);if($('cables').dataset.key===key)return;$('cables').dataset.key=key;
+  $('cables').replaceChildren(...paths.map(([i,o])=>{const p=document.createElementNS('http://www.w3.org/2000/svg','path'),y=ROW*(i+.5),z=ROW*(o+.5);
+    p.setAttribute('d',`M0 ${y}C45 ${y} 55 ${z} 100 ${z}`);p.setAttribute('stroke',COLOURS[i]);if(i===input)p.setAttribute('class','chosen');return p}))}
 function toggle(i,out){const n=program(),now=drafts[n]||state?.routes?.[n-1];if(!now)return;drafts[n]=now.map((outs,at)=>at!==i?outs:outs.includes(out)?outs.filter(o=>o!==out):[...outs,out]);note='';show()}
 function show(){
   const s=state,n=program();if(!s)return;
   if(s.routes)for(let k=1;k<9;k++)if(drafts[k]&&same(drafts[k],s.routes[k-1]))delete drafts[k];
   const kept=s.routes?.[n-1],draft=drafts[n],routes=draft||kept,free=s.present&&!s.busy&&!sending,open=Object.keys(drafts);
   $('led').className='led'+(s.present?' on':'');$('present').textContent=s.present?'Connected':'Not connected';
-  [...$('program').options].forEach(o=>{o.textContent='Program '+o.value+(drafts[o.value]?' *':'')});
+  usbPart.classList.toggle('on',s.present);
+  programs.forEach((b,i)=>{b.setAttribute('aria-pressed',i+1===n);b.classList.toggle('changed',!!drafts[i+1])});
   $('read').disabled=!free;$('write').disabled=!free||!draft||!kept;$('write').classList.toggle('lit',!!draft);$('save').disabled=!s.routes;$('load').disabled=!s.routes;
-  $('status').textContent=note||(s.busy==='write'?'Writing…':s.busy?'Reading…':s.error||(!s.routes?'Read the device first. This changes nothing in it.':open.length?'Changed, not written yet: program '+open.join(', '):s.written===n?'Written and checked.':'Read on '+s.at+'.'));
-  cells.forEach((row,i)=>row.forEach((b,o)=>{const on=!!routes?.[i].includes(o+1);b.classList.toggle('lit',on);b.disabled=!routes;b.setAttribute('aria-pressed',on);b.setAttribute('aria-label','Input '+(i+1)+' to output '+(o+1))}));
+  $('status').textContent=note||(s.busy==='write'?'Writing…':s.busy?'Reading…':s.error||(!s.routes?'Read the device first. This changes nothing in it.':open.length?'Changed, not written yet: program '+open.join(', '):s.written===n?'Written and checked.':'Click an input on the left, then the outputs it should go to.'));
+  ins.forEach((b,i)=>{b.disabled=!routes;b.setAttribute('aria-pressed',!!routes&&i===input)});
+  outs.forEach((b,o)=>{const on=!!routes?.[input].includes(o+1);b.disabled=!routes;b.style.setProperty('--cable',COLOURS[input]);b.setAttribute('aria-pressed',on);b.setAttribute('aria-label','Input '+(input+1)+' to output '+(o+1))});
+  draw(routes);
   for(const kind in fields)fields[kind].forEach((f,i)=>{f.maxLength=s.name_length;if(document.activeElement!==f)f.value=s.names[kind][i]});
-  lamps.forEach((l,i)=>{l.className='led'+(s.lit[i]?' on':'')});
-  outLamps.forEach((l,i)=>{l.className='led'+(s.lit_out?.[i]?' on':'');l.style.display=s.present&&!s.lit_out?'none':''});
+  for(const row of [inLamps,live.in])row.forEach((l,i)=>l.classList.toggle('on',!!s.lit[i]));
+  for(const row of [outLamps,live.out])row.forEach((l,i)=>l.classList.toggle('on',!!s.lit_out?.[i]));
 }
 async function refresh(){const r=await fetch('/state',{cache:'no-store'});if(!r.ok)throw Error();state=await r.json();show()}
 async function post(path,body={}){sending=true;note='';show();
   try{const r=await fetch('/'+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}),d=await r.json();if(!r.ok)throw Error(d.error);await refresh();return true}
   catch(e){note=e.message;return false}finally{sending=false;show()}}
-$('program').onchange=()=>{note='';show()};
 $('read').onclick=()=>{for(const n in drafts)delete drafts[n];post('read')};
 $('write').onclick=()=>post('write',{number:program(),routes:drafts[program()]});
 $('save').onclick=()=>{const data={programs:state.routes.map((r,i)=>drafts[i+1]||r),names:state.names},url=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'})),a=el('a');a.href=url;a.download='midisport-programs.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),10000)};

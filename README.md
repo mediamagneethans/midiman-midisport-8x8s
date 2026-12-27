@@ -43,15 +43,15 @@ Open http://localhost:8808 on the same computer.
 
 1. **Read device** asks for the eight programs. Changes on the page that you did not write are forgotten.
 2. **Download** saves all eight programs and the port names in a file, to keep or to share.
-3. Choose a program and click the connections. Rows are inputs, columns are outputs.
+3. Choose a program and click an input on the left. Its cables light up. Then click the outputs on the right that it should go to.
 4. **Write to device** writes only that program, then reads it back.
 
-**Load file** puts a downloaded file back into the grid. Nothing goes to the device until you write, one program at a time.
+**Load file** puts a downloaded file back on the page. Nothing goes to the device until you write, one program at a time.
 
 The lamps show signal while the page is open:
 
 - **In** lights when something comes in, not counting clock and active sensing.
-- **Out** lights when any program on this computer sends something to that output, clock included. Linux counts this itself; on other systems these lamps are not shown.
+- **Out** lights when any program on this computer sends something to that output, clock included. Linux counts this itself; on other systems these lamps stay dark.
 
 Without a computer attached, the device does its own routing and nothing can be shown.
 
@@ -67,7 +67,7 @@ The programs work when the MIDISPORT is used without a computer. With a computer
 
 ## Connections, switches and lamps
 
-From the [manual of the device](https://cf3.zzounds.com/media/MS8x8_manual-584ce2e0bc457ea7acbb630c953e0e40.pdf), in short. The page of the editor has this overview too.
+From the [manual of the device](https://cf3.zzounds.com/media/MS8x8_manual-584ce2e0bc457ea7acbb630c953e0e40.pdf), in short. The editor shows a drawing of the front and the back: click a part to see what it does. The drawing follows the manual, so details can differ from the real device.
 
 **Connections**
 
