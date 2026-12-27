@@ -41,10 +41,11 @@ python3 patchbay.py
 
 Open http://localhost:8808 on the same computer.
 
-1. **Read device** asks for the eight programs. Changes on the page that you did not write are forgotten.
-2. **Download** saves all eight programs and the port names in a file, to keep or to share.
-3. Choose a program and click an input on the left. Its cables light up. Then click the outputs on the right that it should go to.
-4. **Write to device** writes only that program, then reads it back.
+The page reads the eight programs from the device by itself: when it opens and each time you choose a program.
+
+1. Choose a program and click an input on the left. Its cables light up. Then click the outputs on the right that it should go to.
+2. **Write to device** stays grey until you change something. It writes only that program, then reads it back. A dot marks a program with changes that you did not write yet. Reload the page to forget those changes.
+3. **Download** saves all eight programs and the port names in a file, to keep or to share.
 
 **Load file** puts a downloaded file back on the page. Nothing goes to the device until you write, one program at a time.
 
