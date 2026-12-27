@@ -8,7 +8,7 @@
 :root{color-scheme:dark;--bg:#17181a;--panel:#212326;--edge:#3b3e43;--text:#eceae6;--muted:#a5a39e;--on:#f2bf5e;--ok:#6fd08c;font:15px/1.4 system-ui,sans-serif}
 *{font-variant-numeric:tabular-nums;box-sizing:border-box}body{margin:0;padding:16px;background:var(--bg);color:var(--text)}
 main{max-width:940px;margin:auto;padding:16px;background:var(--panel);border:1px solid var(--edge);border-radius:8px}
-header{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 16px;margin-bottom:12px}h1{margin:0;font-size:20px}
+header{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 16px;margin-bottom:12px}h1{display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px;margin:0;font-size:20px}header>img{margin-left:auto}
 .state{display:flex;align-items:center;gap:8px;color:var(--muted)}.led{width:10px;height:10px;flex:none;border-radius:50%;background:#34373b}.led.on{background:var(--ok)}
 .bar{display:flex;flex-wrap:wrap;gap:8px}.bar span{flex:1}
 button,select{min-height:44px;padding:0 14px;font:inherit;color:var(--text);background:#2e3135;border:1px solid var(--edge);border-radius:6px;cursor:pointer}
@@ -23,11 +23,11 @@ p.note{margin:12px 0 0;font-size:13px;color:var(--muted)}
 </style>
 </head>
 <body><main>
-<header><h1>MIDISPORT 8x8/s patchbay</h1><div class="state"><i id="led" class="led"></i><span id="present">Connecting…</span></div></header>
+<header><h1><img src="/logo/midisport.svg" alt="MIDISPORT 8x8/s" width="263" height="24"> patchbay</h1><img src="/logo/midiman.svg" alt="Midiman" width="136" height="30"><div class="state"><i id="led" class="led"></i><span id="present">Connecting…</span></div></header>
 <div class="bar"><select id="program" aria-label="Program"></select><button id="read" type="button" title="Changes nothing in the device">Read device</button><button id="original" type="button" title="Puts what was in it at the first reading into the grid; write it afterwards">Original</button><button id="write" type="button" title="Writes only this program and reads it back">Write to device</button><span></span><button id="save" type="button" title="All eight programs as shown, and the names">Download</button><button id="load" type="button" title="Puts the programs of a file into the grid; write them afterwards">Load file</button><input id="file" type="file" accept=".json,application/json" hidden></div>
 <p id="status" role="status"></p>
 <div class="scroll"><div id="grid" class="grid"></div></div>
-<p class="note">Rows are inputs, columns are outputs. These programs are used when the MIDISPORT works without a computer. The lamps show what comes in; clock does not count.</p>
+<p class="note">Rows are inputs, columns are outputs. These programs are used when the MIDISPORT works without a computer. The lamps show what comes in; clock does not count. Not an official product of Midiman or M-Audio; the logos belong to their owner.</p>
 </main>
 <script>
 const $=id=>document.getElementById(id),drafts={},cells=[],lamps=[],fields={inputs:[],outputs:[]};

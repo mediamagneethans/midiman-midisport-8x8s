@@ -255,6 +255,9 @@ class PageTests(Base):
         self.assertEqual(self.ask('/write', dict(routes=STRAIGHT))[0], 400)
         self.assertEqual(self.ask('/write', [])[0], 400)
         self.assertEqual(self.ask('/patchbay.py')[0], 404)
+        self.assertEqual(self.ask('/logo/../patchbay.py')[0], 404)
+        for name in patchbay.LOGOS:
+            self.assertIn(b'<svg', self.ask(name)[1])
         self.assertEqual(self.ask('/names', patchbay.no_names())[0], 200)
 
     def test_other_sites_are_refused(self):

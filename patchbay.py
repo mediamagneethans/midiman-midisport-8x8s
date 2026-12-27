@@ -33,6 +33,7 @@ LIT = 1.0
 NAME_LENGTH = 24
 MAX_BODY = 65536
 PAGE = Path(__file__).with_name('patchbay.html')
+LOGOS = {f'/logo/{name}.svg': PAGE.with_name('logo') / f'{name}.svg' for name in ('midisport', 'midiman')}
 
 
 # The messages.
@@ -352,6 +353,8 @@ def handler(patchbay, lamps):
                 self.reply(403, dict(error='Unknown host name'))
             elif self.path == '/':
                 self.reply(200, PAGE.read_bytes(), 'text/html')
+            elif self.path in LOGOS:
+                self.reply(200, LOGOS[self.path].read_bytes(), 'image/svg+xml')
             elif self.path == '/state':
                 lamps.watch()
                 data = patchbay.snapshot()

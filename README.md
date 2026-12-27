@@ -77,6 +77,9 @@ Tests, without a device: `python3 -m unittest`
 
 The message format comes from the [ALSA wiki](https://alsa.opensrc.org/USBMidiDevices) and from Bharat Rajagopalan's [midisport-patchbay-editor](https://github.com/bharatrajagopalan/midisport-patchbay-editor).
 
-The code here has the [MIT licence](LICENSE). The firmware does not: it belongs to Midiman and is deliberately not in this repository. The installer gets it from the Debian package `midisport-firmware`.
+The code here has the [MIT licence](LICENSE). Two things do not:
 
-Not affiliated with or endorsed by M-Audio. MIDISPORT, Midiman and M-Audio are names of their owners.
+- **The logos** in `logo/`, and where they show in the screenshot, are trademarks of their owner. They are only there to show which device this is for, see [logo/NOTICE.md](logo/NOTICE.md).
+- **The firmware** belongs to Midiman and is deliberately not in this repository. The installer gets it from the Debian package `midisport-firmware`.
+
+This is not an official product, and not affiliated with or endorsed by Midiman or M-Audio. MIDISPORT, Midiman and M-Audio are names of their owners.
