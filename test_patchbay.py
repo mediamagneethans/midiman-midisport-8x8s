@@ -1,0 +1,271 @@
+"""python3 -m unittest: no device and no python-rtmidi needed."""
+import json
+import sys
+import tempfile
+import threading
+import unittest
+import urllib.error
+import urllib.request
+from http.server import ThreadingHTTPServer
+from pathlib import Path
+from unittest.mock import patch
+
+import patchbay
+from patchbay import Lamps, Midi, Patchbay, decode, encode, find, host_ok, input_pattern, request
+
+NAMES = ['Midi Through:Midi Through Port-0 14:0', *(f'MidiSport 8x8:MidiSport 8x8 MIDI {n} 36:{n - 1}' for n in range(1, 9)),
+         'MidiSport 8x8:MidiSport 8x8 Control 36:8']
+STRAIGHT = [[n] for n in range(1, 9)]
+
+
+class Device:
+    """The control port, with eight programs behind it. Like python-rtmidi, it can be opened as both."""
+    def __init__(self, keeps=lambda message: message):
+        self.kept = {n: encode(n, STRAIGHT) for n in range(1, 9)}
+        self.keeps, self.sent, self.waiting, self.open, self.silent = keeps, [], [], 0, False
+
+    def open_control(self):
+        self.open += 2
+        return self, self
+
+    def close(self, port):
+        self.open -= 1
+
+    def send_message(self, message):
+        message = tuple(message)
+        self.sent.append(message)
+        if message[9] == 1:
+            self.kept[message[10]] = self.keeps(message)
+        elif not self.silent:
+            self.waiting += [([0xF1, 0], 0), (list(self.kept[message[10]]), 0)]
+
+    def get_message(self):
+        return self.waiting.pop(0) if self.waiting else None
+
+
+class Base(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.path = Path(folder.name) / 'new' / 'patchbay.json'
+        self.time = 0
+
+    def bay(self, device):
+        def sleep(seconds):
+            self.time += seconds
+        return Patchbay(device, self.path, lambda: self.time, sleep)
+
+
+class MessageTests(unittest.TestCase):
+    def test_known_messages(self):
+        self.assertEqual(bytes(request(3)).hex(), 'f00001057f000004004103f7')
+        self.assertEqual(encode(1, [[1, 3]] + [[]] * 7)[11:13], (5, 0))
+        self.assertEqual(encode(1, STRAIGHT)[11:-1], (1, 0, 2, 0, 4, 0, 8, 0, 0, 1, 0, 2, 0, 4, 0, 8))
+
+    def test_there_and_back(self):
+        for routes in (STRAIGHT, [[]] * 8, [[8, 1], [5, 4]] + [list(range(1, 9))] * 6):
+            self.assertEqual(decode(encode(3, routes), 3), [sorted(outs) for outs in routes])
+
+    def test_wrong(self):
+        good = encode(1, STRAIGHT)
+        for raw in (encode(2, STRAIGHT), good[:-1], (*good[:11], 16, *good[12:]), request(1), ()):
+            self.assertIsNone(decode(raw, 1))
+        for number, routes in ((0, STRAIGHT), (9, STRAIGHT), (True, STRAIGHT), (1, STRAIGHT[:7]), (1, [[9]] * 8), (1, [['1']] * 8), (1, None)):
+            with self.assertRaises(ValueError):
+                encode(number, routes)
+
+    def test_the_ports(self):
+        self.assertEqual(find(NAMES, Midi().control), NAMES[-1])
+        self.assertEqual([find(NAMES, input_pattern(n)) for n in range(1, 9)], NAMES[1:9])
+        self.assertIsNone(find(NAMES * 2, Midi().control))  # Two devices.
+        self.assertEqual(find(NAMES + ['SMPTE Port'], Midi('SMPTE Port').control), 'SMPTE Port')
+
+
+class PatchbayTests(Base):
+    def test_reading_changes_nothing(self):
+        device = Device()
+        bay = self.bay(device)
+        bay.run()
+        self.assertEqual((bay.error, device.sent, device.open), (None, [request(n) for n in range(1, 9)], 0))
+        self.assertEqual(self.bay(None).snapshot()['routes'], [STRAIGHT] * 8)
+
+    def test_writes_one_program_and_the_original_stays(self):
+        device = Device()
+        bay = self.bay(device)
+        bay.run()
+        del device.sent[:]
+        new = encode(3, [[1, 8]] * 8)
+        bay.run(new)
+        self.assertEqual((bay.error, bay.written, device.sent, device.open), (None, 3, [request(3), new, request(3)], 0))
+        bay.run()
+        again = self.bay(None).snapshot()
+        self.assertEqual((again['routes'][2], again['original'][2]), ([[1, 8]] * 8, STRAIGHT))
+        self.assertEqual(again['routes'][3:], [STRAIGHT] * 5)
+
+    def test_what_the_device_did_not_keep_is_told(self):
+        bay = self.bay(Device(lambda message: encode(message[10], STRAIGHT)))
+        bay.run()
+        bay.run(encode(2, [[]] * 8))
+        self.assertIn('Not written', bay.error)
+        self.assertEqual((bay.written, bay.last), (None, bay.original))
+
+    def test_nothing_is_written_without_the_original_or_an_answer(self):
+        device = Device()
+        bay = self.bay(device)
+        with self.assertRaises(RuntimeError):
+            bay.start(1, STRAIGHT)
+        self.assertEqual((device.sent, bay.busy), ([], None))
+        bay.run()
+        del device.sent[:]
+        device.silent = True
+        bay.run(encode(1, [[]] * 8))
+        self.assertEqual((device.sent, device.open), ([request(1)], 0))
+        self.assertIn('no answer', bay.error)
+
+    def test_a_broken_file_is_not_written_over(self):
+        self.path.parent.mkdir()
+        self.path.write_text('{"original": 3}')
+        bay = self.bay(Device())
+        for work in (bay.start, lambda: bay.rename(patchbay.no_names())):
+            with self.assertRaises(RuntimeError):
+                work()
+        self.assertEqual(self.path.read_text(), '{"original": 3}')
+
+    def test_names(self):
+        bay = self.bay(Device())
+        names = dict(inputs=['Keys '] + [''] * 7, outputs=[''] * 8)
+        bay.rename(names)
+        self.assertEqual(self.bay(None).names['inputs'][0], 'Keys')
+        for wrong in (None, {}, dict(names, inputs=['']), dict(names, inputs=['x' * 25] + [''] * 7), dict(names, more=[''] * 8)):
+            with self.assertRaises(ValueError):
+                bay.rename(wrong)
+
+
+class FakeRtmidi:
+    """python-rtmidi that counts what is open."""
+    def __init__(self):
+        outer = self
+        self.clients, self.names, self.broken = [], list(NAMES), None
+
+        class Port:
+            def __init__(self):
+                outer.clients.append(self)
+                self.queue = []
+
+            def get_ports(self):
+                return list(outer.names)
+
+            def ignore_types(self, **kinds):
+                self.kinds = kinds
+
+            def open_port(self, index):
+                self.index = index
+                if index == outer.broken:
+                    raise SystemError('broken')
+
+            def get_message(self):
+                return self.queue.pop(0) if self.queue else None
+
+            def close_port(self):
+                pass
+
+            def delete(self):
+                outer.clients.remove(self)
+
+        self.MidiIn = self.MidiOut = Port
+
+
+class PortTests(unittest.TestCase):
+    def setUp(self):
+        self.rtmidi = FakeRtmidi()
+        patcher = patch.dict(sys.modules, rtmidi=self.rtmidi)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def test_nothing_stays_open(self):
+        midi = Midi()
+        for port in midi.open_control():
+            self.assertEqual(port.index, 9)
+            midi.close(port)
+        for broken in (None, 5):
+            self.rtmidi.broken = broken
+            if broken:
+                with self.assertRaises(SystemError):
+                    midi.open_inputs()
+            else:
+                for port in midi.open_inputs().values():
+                    midi.close(port)
+        self.rtmidi.broken = 9
+        with self.assertRaises(SystemError):
+            midi.open_control()
+        self.rtmidi.names = NAMES[:3]
+        with self.assertRaises(RuntimeError):
+            midi.open_control()
+        self.assertEqual(self.rtmidi.clients, [])
+
+    def test_the_lamps(self):
+        clock, seen, stop = [0.0], [], threading.Event()
+        lamps = Lamps(Midi(), lambda: clock[0])
+        lamps.watch()
+
+        def wait(seconds):
+            clock[0] += 1
+            seen.append((len(self.rtmidi.clients), lamps.present, lamps.lit()[4]))
+            if clock[0] == 2:
+                next(p for p in self.rtmidi.clients if p.index == 5).queue.append(([0x90, 60, 1], 0))
+            if clock[0] == 3:
+                self.rtmidi.names = NAMES[:1]  # Unplugged.
+            if clock[0] == 12:
+                stop.set()
+        lamps.wake.wait = wait
+        lamps.run(stop)
+        self.assertEqual(seen[0], (8, True, False))
+        self.assertTrue(seen[2][2] or lamps.heard)
+        self.assertEqual(seen[-1][:2], (0, False))
+        self.assertEqual(self.rtmidi.clients, [])
+
+
+class PageTests(Base):
+    def setUp(self):
+        super().setUp()
+        self.device = Device()
+        self.patchbay = self.bay(self.device)
+        self.server = ThreadingHTTPServer(('127.0.0.1', 0), patchbay.handler(self.patchbay, Lamps(self.device)))
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+        self.addCleanup(self.server.server_close)
+        self.addCleanup(self.server.shutdown)
+
+    def ask(self, path, body=None, **headers):
+        kind = {'Content-Type': 'application/json'} if body is not None else {}
+        call = urllib.request.Request(f'http://127.0.0.1:{self.server.server_port}{path}',
+                                      None if body is None else json.dumps(body).encode(), {**kind, **headers})
+        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+        try:
+            with opener.open(call) as answer:
+                return answer.status, answer.read()
+        except urllib.error.HTTPError as exc:
+            with exc:
+                return exc.code, exc.read()
+
+    def test_the_requests(self):
+        self.assertIn(b'<!DOCTYPE html>', self.ask('/')[1])
+        self.assertEqual(json.loads(self.ask('/state')[1])['routes'], None)
+        self.assertEqual(self.ask('/write', dict(number=1, routes=STRAIGHT))[0], 409)  # Not read yet.
+        self.patchbay.run()
+        self.assertEqual(self.ask('/write', dict(routes=STRAIGHT))[0], 400)
+        self.assertEqual(self.ask('/write', [])[0], 400)
+        self.assertEqual(self.ask('/patchbay.py')[0], 404)
+        self.assertEqual(self.ask('/names', patchbay.no_names())[0], 200)
+
+    def test_other_sites_are_refused(self):
+        self.assertEqual(self.ask('/state', Host='evil.example')[0], 403)
+        self.assertEqual(self.ask('/read', {}, Host='evil.example')[0], 403)
+        self.assertEqual(self.ask('/read', {}, **{'Content-Type': 'text/plain'})[0], 403)
+        self.assertEqual(self.device.sent, [])
+        for host in ('localhost:8808', '192.168.1.5:8808', '[::1]:8808'):
+            self.assertTrue(host_ok(host))
+        self.assertFalse(host_ok(None))
+
+
+if __name__ == '__main__':
+    unittest.main()

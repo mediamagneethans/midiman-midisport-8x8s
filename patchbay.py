@@ -1,0 +1,430 @@
+#!/usr/bin/env python3
+"""Patchbay editor for the Midiman/M-Audio MIDISPORT 8x8/s, as a page in your browser.
+
+The device keeps eight programs: which inputs go to which outputs when it works without a computer.
+This reads them and writes one at a time, only when you press the button, and reads it back.
+What was in the device at the first reading is kept for good as the original.
+
+    python3 patchbay.py            then open http://localhost:8808
+
+Message format: https://alsa.opensrc.org/USBMidiDevices and
+https://github.com/bharatrajagopalan/midisport-patchbay-editor
+"""
+import argparse
+import ipaddress
+import json
+import os
+import re
+import socket
+import threading
+import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+NUMBERS = range(1, 9)
+HEAD = (0xF0, 0x00, 0x01, 0x05, 0x7F, 0x00, 0x00, 0x04, 0x00)
+PATCH, REQUEST = 0x01, 0x41
+LENGTH = 28       # A program: head, PATCH, its number, two bytes per input, F7.
+ANSWER = 1.5      # Seconds to wait for one program.
+STORE = .3        # Seconds that the device gets to keep a program, before each look.
+LOOKS = 3
+WATCHED = 6.0     # Seconds that the lamps stay alive after the last request of a page.
+LIT = 1.0
+NAME_LENGTH = 24
+MAX_BODY = 65536
+PAGE = Path(__file__).with_name('patchbay.html')
+
+
+# The messages.
+
+def request(number):
+    return (*HEAD, REQUEST, number, 0xF7)
+
+
+def encode(number, routes):
+    """The message with this program: the device answers with it, and keeps it when it gets it."""
+    if type(number) is not int or number not in NUMBERS:
+        raise ValueError('Not a program number')
+    if type(routes) is not list or len(routes) != 8 or any(
+            type(outs) is not list or any(type(out) is not int or out not in NUMBERS for out in outs) for outs in routes):
+        raise ValueError('Not a valid set of connections')
+    masks = [sum(1 << out - 1 for out in set(outs)) for outs in routes]
+    return (*HEAD, PATCH, number, *(half for mask in masks for half in (mask & 15, mask >> 4)), 0xF7)
+
+
+def decode(raw, number=None):
+    """Per input the outputs it goes to, or None for any other message. Outputs 1-4 come first, lowest bit first."""
+    raw = tuple(raw)
+    if (len(raw) != LENGTH or raw[:4] != HEAD[:4] or raw[9] != PATCH or raw[-1] != 0xF7
+            or number not in (None, raw[10]) or any(value > 15 for value in raw[11:-1])):
+        return None
+    return [[bit + 1 for bit in range(8) if (raw[11 + 2 * i] | raw[12 + 2 * i] << 4) >> bit & 1] for i in range(8)]
+
+
+# The ports.
+
+def find(names, pattern):
+    """The only port with this name, or None. With two of these devices nothing is chosen for you."""
+    found = [name for name in names if re.search(pattern, name, re.IGNORECASE)]
+    return found[0] if len(found) == 1 else None
+
+
+def input_pattern(number):
+    return rf'^midisport 8x8.*\bmidi {number}(?: \d+:\d+)?$'
+
+
+class Midi:
+    """The device through python-rtmidi."""
+
+    def __init__(self, control=None):
+        self.control = re.escape(control) if control else r'^midisport 8x8.* control'
+
+    @staticmethod
+    def close(port):
+        # Without delete() the ALSA client stays until the garbage collector comes; there are only 64.
+        port.close_port()
+        if hasattr(port, 'delete'):
+            port.delete()
+
+    def names(self):
+        import rtmidi
+        probe = rtmidi.MidiIn()
+        try:
+            return probe.get_ports()
+        finally:
+            self.close(probe)
+
+    def present(self):
+        return find(self.names(), self.control) is not None
+
+    def _open(self, port, name, **ignore):
+        try:
+            if ignore:
+                port.ignore_types(**ignore)
+            port.open_port(port.get_ports().index(name))
+        except Exception:
+            self.close(port)
+            raise
+        return port
+
+    def open_control(self):
+        import rtmidi
+        target = rtmidi.MidiOut()
+        name = find(target.get_ports(), self.control)
+        source = find(self.names(), self.control)
+        if name is None or source is None:
+            self.close(target)
+            raise RuntimeError('the control port of the MIDISPORT was not found')
+        self._open(target, name)
+        try:
+            return self._open(rtmidi.MidiIn(), source, sysex=False, timing=True, active_sense=True), target
+        except Exception:
+            self.close(target)
+            raise
+
+    def open_inputs(self):
+        """Input number -> port. Clock and active sensing are left out: some synths never stop sending them."""
+        import rtmidi
+        names, ports = self.names(), {}
+        try:
+            for number in NUMBERS:
+                name = find(names, input_pattern(number))
+                if name:
+                    ports[number] = self._open(rtmidi.MidiIn(), name, sysex=True, timing=True, active_sense=True)
+        except Exception:
+            for port in ports.values():
+                self.close(port)
+            raise
+        return ports
+
+
+# What is kept.
+
+def no_names():
+    return dict(inputs=[''] * 8, outputs=[''] * 8)
+
+
+class Patchbay:
+    def __init__(self, midi, path, now=time.monotonic, sleep=time.sleep):
+        self.midi, self.path, self.now, self.sleep = midi, Path(path), now, sleep
+        self.lock = threading.Lock()
+        self.busy = None        # 'read' or 'write'.
+        self.error = self.written = None
+        self.locked = False     # The file could not be read: the original may be in it.
+        self.original = self.last = None  # dict(at, programs: eight messages as hex)
+        self.names = no_names()
+        try:
+            data = json.loads(self.path.read_text(encoding='utf-8'))
+            self.names = self._check_names(data['names'])
+            for key in ('original', 'last'):
+                kept = data[key]
+                if kept is not None and (type(kept['at']) is not str or len(kept['programs']) != 8
+                                         or any(decode(bytes.fromhex(one), n) is None for n, one in enumerate(kept['programs'], 1))):
+                    raise ValueError('incomplete')
+            self.original, self.last = data['original'], data['last']
+        except FileNotFoundError:
+            pass
+        except (OSError, ValueError, KeyError, TypeError) as exc:
+            self.locked, self.names = True, no_names()
+            self.error = f'{self.path} cannot be read ({exc}). Move it away to start again'
+
+    def _keep(self, **changes):
+        """Call with the lock. First the file, then the memory."""
+        if self.locked:
+            raise RuntimeError(f'{self.path} cannot be read; nothing is written over it')
+        data = dict(original=self.original, last=self.last, names=self.names)
+        data.update(changes)
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        temp = self.path.with_suffix('.tmp')
+        temp.write_text(json.dumps(data, indent=2, ensure_ascii=False) + '\n', encoding='utf-8')
+        temp.replace(self.path)
+        self.original, self.last, self.names = data['original'], data['last'], data['names']
+
+    @staticmethod
+    def _check_names(names):
+        if type(names) is not dict or set(names) != {'inputs', 'outputs'} or any(
+                type(row) is not list or len(row) != 8 or any(type(name) is not str or len(name) > NAME_LENGTH for name in row)
+                for row in names.values()):
+            raise ValueError(f'Eight names each, of at most {NAME_LENGTH} characters')
+        return {key: [name.strip() for name in row] for key, row in names.items()}
+
+    def rename(self, names):
+        names = self._check_names(names)
+        with self.lock:
+            self._keep(names=names)
+
+    def start(self, number=None, routes=None):
+        """Reads all programs, or writes this one."""
+        message = None if number is None and routes is None else encode(number, routes)
+        with self.lock:
+            if self.busy:
+                raise RuntimeError('The MIDISPORT is still busy')
+            if self.locked:
+                raise RuntimeError(self.error)
+            if message and self.original is None:
+                raise RuntimeError('Read the device first, so that the original is kept')
+            self.busy, self.error, self.written = 'write' if message else 'read', None, None
+        threading.Thread(target=self.run, args=(message,), daemon=True).start()
+
+    def run(self, message=None):
+        try:
+            self.write(message) if message else self.read()
+        except Exception as exc:
+            self.error = ('Not written: ' if message else 'Not read: ') + str(exc)
+            print(self.error, flush=True)
+        finally:
+            self.busy = None
+
+    def read(self):
+        """Asks for each program; sends nothing that changes the device."""
+        inp, out = self.midi.open_control()
+        try:
+            programs = [self._ask(inp, out, number) for number in NUMBERS]
+        finally:
+            self.midi.close(inp)
+            self.midi.close(out)
+        new = dict(at=time.strftime('%Y-%m-%d %H:%M'), programs=programs)
+        with self.lock:
+            self._keep(original=self.original or new, last=new)
+
+    def write(self, message):
+        """Only this program. What is kept afterwards is what the device says, not what was sent."""
+        number, wanted = message[10], bytes(message).hex()
+        inp, out = self.midi.open_control()
+        try:
+            self._ask(inp, out, number)  # Send nothing to a device that does not answer.
+            out.send_message(list(message))
+            for _ in range(LOOKS):
+                self.sleep(STORE)
+                found = self._ask(inp, out, number)
+                if found == wanted:
+                    break
+        finally:
+            self.midi.close(inp)
+            self.midi.close(out)
+        with self.lock:
+            programs = list(self.last['programs'])
+            programs[number - 1] = found
+            self._keep(last=dict(self.last, programs=programs))
+        if found != wanted:
+            raise RuntimeError(f'the device holds something else in program {number} than was sent')
+        self.written = number
+
+    def _ask(self, inp, out, number):
+        while inp.get_message():
+            pass
+        out.send_message(list(request(number)))
+        until, other = self.now() + ANSWER, None
+        while self.now() < until:
+            event = inp.get_message()
+            if event is None:
+                self.sleep(.01)
+            elif decode(event[0], number) is not None:
+                return bytes(event[0]).hex()
+            elif event[0][0] == 0xF0:  # The control port also gives timecode.
+                other = bytes(event[0]).hex(' ')
+        raise RuntimeError(f'unknown answer for program {number}: {other}' if other else f'no answer for program {number}')
+
+    def snapshot(self):
+        routes = lambda kept: kept and [decode(bytes.fromhex(one)) for one in kept['programs']]
+        last, original = self.last, self.original
+        return dict(busy=self.busy, error=self.error, written=self.written, at=last and last['at'],
+                    routes=routes(last), original=routes(original), names=self.names, name_length=NAME_LENGTH)
+
+
+class Lamps:
+    """Which inputs receive something, only while a page is open. Also knows whether the device is there."""
+
+    def __init__(self, midi, now=time.monotonic):
+        self.midi, self.now = midi, now
+        self.watched, self.heard, self.present, self.error = None, {}, False, None
+        self.wake = threading.Event()
+
+    def watch(self):
+        self.watched = self.now()
+        self.wake.set()
+
+    def lit(self):
+        return [self.now() - self.heard.get(number, -LIT) < LIT for number in NUMBERS]
+
+    def _close(self, ports):
+        for port in ports.values():
+            self.midi.close(port)
+
+    def run(self, stop):
+        ports, names, look = {}, None, 0
+        while not stop.is_set():
+            try:
+                wanted = self.watched is not None and self.now() - self.watched < WATCHED
+                if not wanted or self.now() >= look:
+                    look = self.now() + 2
+                    # The ALSA numbers are in the names, so this also sees a device that was replugged.
+                    found = [name for name in self.midi.names() if 'midisport' in name.lower()] if wanted else None
+                    if found != names:
+                        self._close(ports)
+                        ports, names = {}, found
+                        if found:
+                            ports = self.midi.open_inputs()
+                    if wanted:
+                        self.present, self.error = self.midi.present(), None
+                for number, port in ports.items():
+                    while port.get_message() is not None:
+                        self.heard[number] = self.now()
+            except Exception as exc:
+                self._close(ports)
+                ports, names, self.present = {}, None, False
+                if self.error != str(exc):
+                    self.error = str(exc)
+                    print('MIDI:', exc, flush=True)
+            self.wake.wait(.1 if ports else 1)
+            self.wake.clear()
+        self._close(ports)
+
+
+# The page.
+
+def host_ok(host):
+    """Only our own name or an address: a page elsewhere cannot point its own name at this one."""
+    name = re.sub(r':\d+$', '', host or '').strip('[]').lower().rstrip('.')
+    own = socket.gethostname().lower().split('.')[0]
+    if name in ('localhost', own, own + '.local'):
+        return True
+    try:
+        ipaddress.ip_address(name)
+        return True
+    except ValueError:
+        return False
+
+
+def handler(patchbay, lamps):
+    class Handler(BaseHTTPRequestHandler):
+        def reply(self, status, body, kind='application/json'):
+            body = body if type(body) is bytes else json.dumps(body).encode()
+            self.send_response(status)
+            for key, value in (('Content-Type', kind + '; charset=utf-8'), ('Content-Length', len(body)), ('Cache-Control', 'no-store'),
+                               ('X-Frame-Options', 'DENY'), ('X-Content-Type-Options', 'nosniff')):
+                self.send_header(key, str(value))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def do_GET(self):
+            if not host_ok(self.headers.get('Host')):
+                self.reply(403, dict(error='Unknown host name'))
+            elif self.path == '/':
+                self.reply(200, PAGE.read_bytes(), 'text/html')
+            elif self.path == '/state':
+                lamps.watch()
+                data = patchbay.snapshot()
+                self.reply(200, dict(data, present=lamps.present, lit=lamps.lit(), error=data['error'] or lamps.error))
+            else:
+                self.reply(404, dict(error='Not found'))
+
+        def do_POST(self):
+            # The JSON type cannot be sent from another site without asking first, which is refused.
+            if not host_ok(self.headers.get('Host')) or self.headers.get_content_type() != 'application/json':
+                return self.reply(403, dict(error='Refused'))
+            try:
+                length = int(self.headers.get('Content-Length') or 0)
+                if not 0 < length <= MAX_BODY:
+                    raise ValueError('Too long')
+                command = json.loads(self.rfile.read(length))
+                if type(command) is not dict:
+                    raise ValueError('Unknown command')
+                if self.path == '/read':
+                    patchbay.start()
+                elif self.path == '/write':
+                    if command.get('number') is None:
+                        raise ValueError('Not a program number')
+                    patchbay.start(command['number'], command.get('routes'))
+                elif self.path == '/names':
+                    patchbay.rename(command)
+                else:
+                    return self.reply(404, dict(error='Not found'))
+                self.reply(200, dict(ok=True))
+            except ValueError as exc:
+                self.reply(400, dict(error=str(exc)))
+            except (OSError, RuntimeError) as exc:
+                self.reply(409, dict(error=str(exc)))
+
+        def log_message(self, *args):
+            pass
+
+    return Handler
+
+
+def main():
+    folder = Path(os.environ.get('XDG_CONFIG_HOME') or Path.home() / '.config') / 'midisport-8x8s'
+    parser = argparse.ArgumentParser(description='Patchbay editor for the MIDISPORT 8x8/s, as a page in your browser.')
+    parser.add_argument('--port', type=int, default=8808)
+    parser.add_argument('--listen', default='127.0.0.1', metavar='ADDRESS',
+                        help='0.0.0.0 makes the page available to everyone on your network; there is no password')
+    parser.add_argument('--control', metavar='NAME', help='part of the name of the control port, if it is not found by itself')
+    parser.add_argument('--file', type=Path, default=folder / 'patchbay.json', help='where the programs and names are kept')
+    parser.add_argument('--ports', action='store_true', help='show the MIDI inputs of this computer and stop')
+    args = parser.parse_args()
+    try:
+        import rtmidi  # noqa: F401
+    except ImportError:
+        raise SystemExit('python-rtmidi is missing. Debian and Raspberry Pi OS: sudo apt install python3-rtmidi')
+    midi = Midi(args.control)
+    if args.ports:
+        print('\n'.join(midi.names()) or 'No MIDI inputs')
+        return
+    patchbay, lamps = Patchbay(midi, args.file), Lamps(midi)
+    server = ThreadingHTTPServer((args.listen, args.port), handler(patchbay, lamps))
+    stop = threading.Event()
+    thread = threading.Thread(target=lamps.run, args=(stop,), daemon=True)
+    thread.start()
+    print(f'Open http://{"localhost" if args.listen == "127.0.0.1" else socket.gethostname() + ".local"}:{args.port}/   (Ctrl+C stops)', flush=True)
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        stop.set()
+        lamps.wake.set()
+        thread.join(3)
+
+
+if __name__ == '__main__':
+    main()

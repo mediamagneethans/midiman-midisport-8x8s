@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MIDISPORT 8x8/s patchbay</title>
+<style>
+:root{color-scheme:dark;--bg:#17181a;--panel:#212326;--edge:#3b3e43;--text:#eceae6;--muted:#a5a39e;--on:#f2bf5e;--ok:#6fd08c;font:15px/1.4 system-ui,sans-serif}
+*{font-variant-numeric:tabular-nums;box-sizing:border-box}body{margin:0;padding:16px;background:var(--bg);color:var(--text)}
+main{max-width:940px;margin:auto;padding:16px;background:var(--panel);border:1px solid var(--edge);border-radius:8px}
+header{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 16px;margin-bottom:12px}h1{margin:0;font-size:20px}
+.state{display:flex;align-items:center;gap:8px;color:var(--muted)}.led{width:10px;height:10px;flex:none;border-radius:50%;background:#34373b}.led.on{background:var(--ok)}
+.bar{display:flex;flex-wrap:wrap;gap:8px}.bar span{flex:1}
+button,select{min-height:44px;padding:0 14px;font:inherit;color:var(--text);background:#2e3135;border:1px solid var(--edge);border-radius:6px;cursor:pointer}
+button:disabled,select:disabled{opacity:.45;cursor:default}button.lit{color:#1d1a12;background:var(--on);border-color:var(--on)}
+:focus-visible{outline:2px solid #7db7ff;outline-offset:1px}
+#status{min-height:42px;margin:8px 0;display:flex;align-items:center}
+.scroll{overflow-x:auto}.grid{display:grid;min-width:560px;grid-template-columns:minmax(120px,1.6fr) repeat(8,minmax(48px,1fr));gap:4px}
+.grid label{display:block;min-width:0;font-size:13px;color:var(--muted)}.grid .in{display:grid;grid-template-columns:auto auto 1fr;gap:6px;align-items:center}
+.grid input{width:100%;min-width:0;height:30px;padding:0 5px;font:inherit;font-size:13px;color:var(--text);background:#17181a;border:1px solid var(--edge);border-radius:4px}
+.grid button{min-height:40px;padding:0;background:#17181a}.grid button.lit{background:var(--on)}
+p.note{margin:12px 0 0;font-size:13px;color:var(--muted)}
+</style>
+</head>
+<body><main>
+<header><h1>MIDISPORT 8x8/s patchbay</h1><div class="state"><i id="led" class="led"></i><span id="present">Connecting…</span></div></header>
+<div class="bar"><select id="program" aria-label="Program"></select><button id="read" type="button" title="Changes nothing in the device">Read device</button><button id="original" type="button" title="Puts what was in it at the first reading into the grid; write it afterwards">Original</button><button id="write" type="button" title="Writes only this program and reads it back">Write to device</button><span></span><button id="save" type="button" title="All eight programs as shown, and the names">Download</button><button id="load" type="button" title="Puts the programs of a file into the grid; write them afterwards">Load file</button><input id="file" type="file" accept=".json,application/json" hidden></div>
+<p id="status" role="status"></p>
+<div class="scroll"><div id="grid" class="grid"></div></div>
+<p class="note">Rows are inputs, columns are outputs. These programs are used when the MIDISPORT works without a computer. The lamps show what comes in; clock does not count.</p>
+</main>
+<script>
+const $=id=>document.getElementById(id),drafts={},cells=[],lamps=[],fields={inputs:[],outputs:[]};
+let state=null,note='',sending=false;
+const el=(tag,text='',cls='')=>{const e=document.createElement(tag);e.textContent=text;e.className=cls;return e};
+const same=(a,b)=>!!a&&!!b&&a.every((outs,i)=>outs.length===b[i].length&&outs.every(o=>b[i].includes(o)));
+const valid=r=>Array.isArray(r)&&r.length===8&&r.every(outs=>Array.isArray(outs)&&new Set(outs).size===outs.length&&outs.every(o=>Number.isInteger(o)&&o>0&&o<9));
+const program=()=>+$('program').value;
+function field(kind,i,text){const f=el('input');f.placeholder='name';f.setAttribute('aria-label',text+' name');f.onchange=()=>post('names',{inputs:fields.inputs.map(x=>x.value),outputs:fields.outputs.map(x=>x.value)});fields[kind][i]=f;return f}
+for(let n=1;n<9;n++)$('program').append(new Option('Program '+n,n));
+$('grid').append(el('div'));
+for(let o=0;o<8;o++){const l=el('label','Out '+(o+1));l.append(field('outputs',o,'Output '+(o+1)));$('grid').append(l)}
+for(let i=0;i<8;i++){const l=el('label','','in');lamps.push(el('i','','led'));l.append(lamps[i],'In '+(i+1),field('inputs',i,'Input '+(i+1)));$('grid').append(l);
+  cells.push(Array.from({length:8},(_,o)=>{const b=el('button');b.type='button';b.onclick=()=>toggle(i,o+1);$('grid').append(b);return b}))}
+function toggle(i,out){const n=program(),now=drafts[n]||state?.routes?.[n-1];if(!now)return;drafts[n]=now.map((outs,at)=>at!==i?outs:outs.includes(out)?outs.filter(o=>o!==out):[...outs,out]);note='';show()}
+function show(){
+  const s=state,n=program();if(!s)return;
+  if(s.routes)for(let k=1;k<9;k++)if(drafts[k]&&same(drafts[k],s.routes[k-1]))delete drafts[k];
+  const kept=s.routes?.[n-1],first=s.original?.[n-1],draft=drafts[n],routes=draft||kept,free=s.present&&!s.busy&&!sending,open=Object.keys(drafts);
+  $('led').className='led'+(s.present?' on':'');$('present').textContent=s.present?'Connected':'Not connected';
+  [...$('program').options].forEach(o=>{o.textContent='Program '+o.value+(drafts[o.value]?' *':'')});
+  $('read').disabled=!free;$('write').disabled=!free||!draft||!kept;$('write').classList.toggle('lit',!!draft);$('original').disabled=!first||same(routes,first);$('save').disabled=!s.routes;$('load').disabled=!s.routes;
+  $('status').textContent=note||(s.busy==='write'?'Writing…':s.busy?'Reading…':s.error||(!s.routes?'Read the device first. This changes nothing in it.':open.length?'Changed, not written yet: program '+open.join(', '):(s.written===n?'Written and checked':'Read on '+s.at)+(same(kept,first)?'. Same as the original.':'. Different from the original.')));
+  cells.forEach((row,i)=>row.forEach((b,o)=>{const on=!!routes?.[i].includes(o+1);b.classList.toggle('lit',on);b.disabled=!routes;b.setAttribute('aria-pressed',on);b.setAttribute('aria-label','Input '+(i+1)+' to output '+(o+1))}));
+  for(const kind in fields)fields[kind].forEach((f,i)=>{f.maxLength=s.name_length;if(document.activeElement!==f)f.value=s.names[kind][i]});
+  lamps.forEach((l,i)=>{l.className='led'+(s.lit[i]?' on':'')});
+}
+async function refresh(){const r=await fetch('/state',{cache:'no-store'});if(!r.ok)throw Error();state=await r.json();show()}
+async function post(path,body={}){sending=true;note='';show();
+  try{const r=await fetch('/'+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}),d=await r.json();if(!r.ok)throw Error(d.error);await refresh();return true}
+  catch(e){note=e.message;return false}finally{sending=false;show()}}
+$('program').onchange=()=>{note='';show()};
+$('read').onclick=()=>post('read');
+$('write').onclick=()=>post('write',{number:program(),routes:drafts[program()]});
+$('original').onclick=()=>{drafts[program()]=state.original[program()-1];note='';show()};
+$('save').onclick=()=>{const data={programs:state.routes.map((r,i)=>drafts[i+1]||r),names:state.names},url=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'})),a=el('a');a.href=url;a.download='midisport-programs.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),10000)};
+$('load').onclick=()=>$('file').click();
+$('file').onchange=async()=>{const file=$('file').files[0];$('file').value='';if(!file)return;
+  let data;try{data=JSON.parse(await file.text())}catch(e){}
+  if(!Array.isArray(data?.programs)||data.programs.length!==8||!data.programs.every(valid)){note='This is not a file with programs';return show()}
+  if(data.names&&!await post('names',data.names))return;
+  data.programs.forEach((r,i)=>{drafts[i+1]=r});show();
+  note=Object.keys(drafts).length?'':'The device already has these programs.';show()};
+async function poll(){try{await refresh()}catch(e){if(state)state.present=false;note='';show();$('present').textContent='The program is not running'}setTimeout(poll,500)}poll();
+</script></body></html>

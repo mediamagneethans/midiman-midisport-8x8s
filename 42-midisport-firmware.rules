@@ -1,0 +1,7 @@
+# Loads the firmware into the MIDISPORT 8x8/s as soon as it is connected.
+# Goes in /etc/udev/rules.d and replaces the rule of the same name from the Debian package
+# midisport-firmware. The difference: the device is given with -D, because fxload otherwise looks
+# for it in a variable (DEVICE) that current kernels no longer fill in.
+# The revision (bcdDevice) decides which firmware fits. An unknown revision gets nothing.
+ACTION=="add", SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ATTR{idVendor}=="0763", ATTR{idProduct}=="1031", ATTR{bcdDevice}=="0110", RUN+="/usr/sbin/fxload -s /usr/share/usb/maudio/MidiSportLoader.ihx -I /usr/share/usb/maudio/MidiSport8x8-2.10.ihx -D $env{DEVNAME}"
+ACTION=="add", SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ATTR{idVendor}=="0763", ATTR{idProduct}=="1031", ATTR{bcdDevice}=="0121", RUN+="/usr/sbin/fxload -s /usr/share/usb/maudio/MidiSportLoader.ihx -I /usr/share/usb/maudio/MidiSport8x8-2.21.ihx -D $env{DEVNAME}"
