@@ -49,7 +49,7 @@ The page reads the eight programs from the device by itself: when it opens and e
 
 **Load configuration** puts a downloaded file back on the page. Nothing goes to the device until you write, one program at a time.
 
-The lamps show signal while the page is open:
+The lamps show signal while the page is open, and the connectors in the drawing turn yellow with them:
 
 - **In** lights when something comes in, not counting clock and active sensing.
 - **Out** lights when any program on this computer sends something to that output, clock included. Linux counts this itself; on other systems these lamps stay dark.

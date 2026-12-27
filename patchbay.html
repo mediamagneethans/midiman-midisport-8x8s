@@ -20,7 +20,8 @@ button{font:inherit;color:var(--text);cursor:pointer}button:disabled{opacity:.45
 .part:hover{background:#ffffff10}.part[aria-pressed=true]{color:var(--text);background:#ffffff14;border-color:var(--on)}
 .shape{display:flex;align-items:center;gap:5px;height:40px}.shape svg{display:block}.count{display:grid;justify-items:center;gap:4px;width:13px}
 .push{width:24px;height:24px;border-radius:50%;background:#111214;border:2px solid #5a5e65}.led.unknown{background:none;border:1.5px solid #777b82}.formats .count{width:auto;min-width:16px}
-.plug{fill:#111214;stroke:#777b82;stroke-width:1.5}.pin{fill:#9a9ea5}.usb.on .plug{stroke:var(--ok);stroke-width:2.5}
+.plug{fill:#111214;stroke:#777b82;stroke-width:1.5}.pin{fill:#9a9ea5}.plugged text{fill:var(--muted);font-size:14px;font-weight:600;text-anchor:middle}.plugged.on .plug{fill:var(--on);stroke:var(--on)}.plugged.on text,.plugged.on .pin{fill:#17181a}
+.usb.on .plug{stroke:var(--ok);stroke-width:2.5}
 #info{display:flex;align-items:center;min-height:48px;margin:0 0 12px;padding:0 12px;border-left:3px solid var(--on)}#info b{margin-right:4px;color:var(--on)}
 /* The patchbay */
 .patch{padding:12px;background:var(--panel);border:1px solid var(--edge);border-radius:8px}
@@ -65,11 +66,12 @@ const din=(size,text='')=>`<svg width="${size}" height="${size}" viewBox="0 0 44
 const hole=`<svg width="30" height="30" viewBox="0 0 30 30"><circle class="plug" cx="15" cy="15" r="12"/><circle class="pin" cx="15" cy="15" r="4"/></svg>`;
 const serial=`<svg width="28" height="28" viewBox="0 0 28 28"><circle class="plug" cx="14" cy="14" r="12"/>${[[10,8],[14,8],[18,8],[7,14],[14,14],[21,14],[11,20],[17,20]].map(([x,y])=>`<circle class="pin" cx="${x}" cy="${y}" r="1.6"/>`).join('')}</svg>`;
 const usb=`<svg width="28" height="28" viewBox="0 0 28 28"><path class="plug" d="M7 4H21L25 9V24H3V9Z"/><rect class="pin" x="9" y="12" width="10" height="6"/></svg>`;
+const jack=(way,n)=>`<span class="plugged" data-way="${way}" data-port="${n}">${din(38,n)}</span>`,row=way=>[1,2,3,4,5,6,7].map(n=>jack(way,n)).join('');
 const push='<i class="push"></i>',lamp='<i class="led unknown"></i>';
 const PARTS={
   front:[[
-    ['In 8',din(38),'MIDI In 8','For the instrument you connect often. A program change on channel 16 here also chooses the program, when there is no computer.'],
-    ['Out 8',din(38),'MIDI Out 8','The eighth output, on the front.'],
+    ['In 8',jack('in',8),'MIDI In 8','For the instrument you connect often. A program change on channel 16 here also chooses the program, when there is no computer.'],
+    ['Out 8',jack('out',8),'MIDI Out 8','The eighth output, on the front.'],
     ['Reset',push,'MIDI Reset','A short press stops hanging notes. Hold it to choose a program: the one MIDI In lamp that stays dark is its number. Below, that program has a green line.'],
     ['MIDI In','in','MIDI In lamps','Light up when something comes in. On this page without clock.'],
     ['MIDI Out','out','MIDI Out lamps','Light up when the computer sends something, clock too.']],[
@@ -90,8 +92,8 @@ const PARTS={
     ['SMPTE In / Out',hole+hole,'SMPTE In and Out','Time code from and to a tape machine, for example. This is sound, not MIDI.'],
     ['PC / Mac',serial,'PC / Mac Host','The old serial connection. Not needed with USB.'],
     ['USB',usb,'USB','To the computer. The edge is green on this page when the device is found.']],[
-    ['MIDI In 1 – 7',din(38).repeat(7),'MIDI In 1 to 7','From the MIDI Out of your instruments.']],[
-    ['MIDI Out 1 – 7',din(38).repeat(7),'MIDI Out 1 to 7','To the MIDI In of your instruments.']]]};
+    ['MIDI In 1 – 7',row('in'),'MIDI In 1 to 7','From the MIDI Out of your instruments. A yellow one receives something.']],[
+    ['MIDI Out 1 – 7',row('out'),'MIDI Out 1 to 7','To the MIDI In of your instruments. A yellow one sends something.']]]};
 const live={in:[],out:[],formats:[],mode:[]},FORMATS=['24','25','29.97','30D','30'];let usbPart;
 for(const side in PARTS)for(const group of PARTS[side]){const box=el('div');$(side).append(box);
   for(const [label,shape,name,text] of group){const b=el('button','','part'),s=el('span','','shape');b.type='button';b.setAttribute('aria-pressed',false);
@@ -101,6 +103,7 @@ for(const side in PARTS)for(const group of PARTS[side]){const box=el('div');$(si
     if(shape===usb){usbPart=b;b.classList.add('usb')}
     b.append(s,el('span',label));b.setAttribute('aria-label',name);box.append(b);
     b.onclick=()=>{document.querySelectorAll('.part').forEach(p=>p.setAttribute('aria-pressed',p===b));const line=el('span');line.append(el('b',name+'. '),text);$('info').replaceChildren(line)}}}
+const jacks=document.querySelectorAll('.plugged');
 $('info').textContent='Click a part of the device to see what it does. A hollow lamp is one that the device tells nothing about.';
 
 function field(kind,i,text){const f=el('input');f.placeholder='name';f.setAttribute('aria-label',text+' name');f.onchange=()=>post('names',{inputs:fields.inputs.map(x=>x.value),outputs:fields.outputs.map(x=>x.value)});fields[kind][i]=f;return f}
@@ -134,6 +137,7 @@ function show(){
   live.formats.forEach((l,i)=>{l.classList.toggle('unknown',!s.settings?.format);l.classList.toggle('on',s.settings?.format===FORMATS[i])});
   for(const kind in fields)fields[kind].forEach((f,i)=>{f.maxLength=s.name_length;if(document.activeElement!==f)f.value=s.names[kind][i]});
   for(const row of [inLamps,live.in])row.forEach((l,i)=>l.classList.toggle('on',!!s.lit[i]));
+  jacks.forEach(j=>j.classList.toggle('on',!!(j.dataset.way==='in'?s.lit:s.lit_out)?.[j.dataset.port-1]));
   for(const row of [outLamps,live.out])row.forEach((l,i)=>l.classList.toggle('on',!!s.lit_out?.[i]));
 }
 async function refresh(){const r=await fetch('/state',{cache:'no-store'});if(!r.ok)throw Error();state=await r.json();show()}
