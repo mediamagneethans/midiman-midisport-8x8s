@@ -41,7 +41,7 @@ python3 patchbay.py
 
 Open http://localhost:8808 on the same computer.
 
-The page reads the eight programs from the device by itself: when it opens and each time you choose a program.
+The page reads the eight programs from the device by itself: when it opens and each time you choose a program. The program that is chosen on the device itself has a green line, and the page follows when you choose another one there.
 
 1. Choose a program and click an input on the left. Its cables light up. Then click the outputs on the right that it should go to.
 2. **Write to device** stays grey until you change something. It writes only that program, then reads it back. A dot marks a program with changes that you did not write yet. Reload the page to forget those changes.
@@ -103,7 +103,7 @@ From the [manual of the device](https://cf3.zzounds.com/media/MS8x8_manual-584ce
 | Writing lamp | Time code is going out. |
 | Locked lamp | Valid time code is coming in at SMPTE In. With a computer it goes on to it as MIDI Time Code. |
 
-Without a computer, a program change on channel 16 into In 8 also chooses the program. The device remembers its settings without power. The editor shows the lamps of the ports, of Mode and of Format. It shows Writing and Locked as hollow lamps, because it is not known whether the device tells about them.
+Without a computer, a program change on channel 16 into In 8 also chooses the program. The device remembers its settings without power. The editor shows the lamps of the ports, of Mode and of Format, and which program is chosen. It shows Writing and Locked as hollow lamps, because it is not known whether the device tells about them.
 
 ## How it works
 
@@ -122,10 +122,10 @@ The settings are another message. The manual does not describe it; this was foun
 
 ```
 F0 00 01 05 7F 00 00 04 00 42 F7                       asks for the settings
-F0 00 01 05 7F 00 00 04 00 02 xx xx xx xx ff ... F7    the answer, 27 bytes
+F0 00 01 05 7F 00 00 04 00 02 xx xx xx xx ff ... pp F7    the answer, 27 bytes
 ```
 
-`ff` is the frame rate: 0 = 24, 1 = 25, 2 = 30D, 3 = 30, 4 = 29.97. Mode is not in it, but the ports are only there in Mode USB. The editor asks for the settings every two seconds while the page is open, and never writes them.
+`ff` is the frame rate: 0 = 24, 1 = 25, 2 = 30D, 3 = 30, 4 = 29.97. `pp` is the program chosen with Reset, 1-8. Mode is not in it, but the ports are only there in Mode USB. The editor asks for the settings every two seconds while the page is open, and never writes them.
 
 Tests, without a device: `python3 -m unittest`
 

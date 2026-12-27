@@ -26,7 +26,7 @@ button{font:inherit;color:var(--text);cursor:pointer}button:disabled{opacity:.45
 .patch{padding:12px;background:var(--panel);border:1px solid var(--edge);border-radius:8px}
 .bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px}.bar .space{flex:1}.bar button{min-width:44px;min-height:44px;padding:0 14px;background:#2e3135;border:1px solid var(--edge);border-radius:6px}
 #programs{display:flex;flex-wrap:wrap;align-items:center;gap:4px}#programs span{margin-right:4px}#programs button{position:relative;min-width:40px;padding:0}#programs button[aria-pressed=true]{background:#50545b;border-color:var(--text)}
-#programs button.changed::after{content:"";position:absolute;top:5px;right:5px;width:7px;height:7px;border-radius:50%;background:var(--on)}.bar button.lit{color:#1d1a12;background:var(--on);border-color:var(--on)}
+#programs button.changed::after{content:"";position:absolute;top:5px;right:5px;width:7px;height:7px;border-radius:50%;background:var(--on)}#programs button.used::before{content:"";position:absolute;bottom:5px;left:9px;right:9px;height:3px;border-radius:2px;background:var(--ok)}.bar button.lit{color:#1d1a12;background:var(--on);border-color:var(--on)}
 #status{min-height:42px;margin:4px 0;display:flex;align-items:center}
 .routes{display:grid;grid-template-columns:minmax(0,220px) minmax(80px,1fr) minmax(0,220px)}.side{display:grid;grid-auto-rows:50px}
 .port{display:flex;align-items:center;gap:8px}.port input{flex:1;width:0;min-width:0;height:34px;padding:0 6px;font:inherit;font-size:14px;color:var(--text);background:var(--bg);border:1px solid var(--edge);border-radius:4px}.outs .port input{text-align:left}
@@ -53,7 +53,7 @@ button{font:inherit;color:var(--text);cursor:pointer}button:disabled{opacity:.45
 <script>
 const $=id=>document.getElementById(id),drafts={},ins=[],outs=[],inLamps=[],outLamps=[],fields={inputs:[],outputs:[]};
 const COLOURS=['#f2bf5e','#6fb7ff','#ff7d6e','#c79bff','#4fd6cf','#ff9ed2','#d6e36a','#d9d9d9'],ROW=50;
-let state=null,note='',sending=false,number=1,input=0,unread=true;
+let state=null,note='',sending=false,number=1,input=0,unread=true,used=null;
 const el=(tag,text='',cls='')=>{const e=document.createElement(tag);e.textContent=text;e.className=cls;return e};
 const same=(a,b)=>!!a&&!!b&&a.every((outs,i)=>outs.length===b[i].length&&outs.every(o=>b[i].includes(o)));
 const valid=r=>Array.isArray(r)&&r.length===8&&r.every(outs=>Array.isArray(outs)&&new Set(outs).size===outs.length&&outs.every(o=>Number.isInteger(o)&&o>0&&o<9));
@@ -70,7 +70,7 @@ const PARTS={
   front:[[
     ['In 8',din(38),'MIDI In 8','For the instrument you connect often. A program change on channel 16 here also chooses the program, when there is no computer.'],
     ['Out 8',din(38),'MIDI Out 8','The eighth output, on the front.'],
-    ['Reset',push,'MIDI Reset','A short press stops hanging notes. Hold it to choose a program: the one MIDI In lamp that stays dark is its number.'],
+    ['Reset',push,'MIDI Reset','A short press stops hanging notes. Hold it to choose a program: the one MIDI In lamp that stays dark is its number. Below, that program has a green line.'],
     ['MIDI In','in','MIDI In lamps','Light up when something comes in. On this page without clock.'],
     ['MIDI Out','out','MIDI Out lamps','Light up when the computer sends something, clock too.']],[
     ['Write',push,'Write','Starts and stops time code at SMPTE Out. Hold it to start later, one hour for each blink.'],
@@ -119,17 +119,19 @@ function toggle(i,out){const n=program(),now=drafts[n]||state?.routes?.[n-1];if(
 function show(){
   const s=state,n=program();if(!s)return;
   if(s.routes)for(let k=1;k<9;k++)if(drafts[k]&&same(drafts[k],s.routes[k-1]))delete drafts[k];
+  // Follows a program that is chosen on the device itself.
+  const now=s.settings?.program??null;if(now&&now!==used){used=now;number=now;unread=true;return show()}
   const kept=s.routes?.[n-1],draft=drafts[n],routes=draft||kept,free=s.present&&!s.busy&&!sending,open=Object.keys(drafts);
   $('led').className='led'+(s.present?' on':'');$('present').textContent=s.present?'Connected':'Not connected';
   usbPart.classList.toggle('on',s.present);
-  programs.forEach((b,i)=>{b.setAttribute('aria-pressed',i+1===n);b.classList.toggle('changed',!!drafts[i+1])});
+  programs.forEach((b,i)=>{b.setAttribute('aria-pressed',i+1===n);b.classList.toggle('changed',!!drafts[i+1]);b.classList.toggle('used',i+1===now);b.title=i+1===now?'Chosen on the device':''});
   $('write').disabled=!free||!draft||!kept;$('write').classList.toggle('lit',!!draft);$('save').disabled=!s.routes;$('load').disabled=!s.routes;
   $('status').textContent=note||(s.busy==='write'?'Writing…':s.busy?'Reading…':s.error||(!s.present?'Not found. Connect the MIDISPORT, switch it on and set Mode to USB.':!s.routes?'Reading…':open.length?'Changed, not written yet: program '+open.join(', '):s.written===n?'Written and checked.':'Click an input on the left, then the outputs it should go to.'));
   ins.forEach((b,i)=>{b.disabled=!routes;b.setAttribute('aria-pressed',!!routes&&i===input)});
   outs.forEach((b,o)=>{const on=!!routes?.[input].includes(o+1);b.disabled=!routes;b.style.setProperty('--cable',COLOURS[input]);b.setAttribute('aria-pressed',on);b.setAttribute('aria-label','Input '+(input+1)+' to output '+(o+1))});
   draw(routes);
   live.mode.forEach((l,i)=>{l.classList.toggle('unknown',!s.present);l.classList.toggle('on',s.present&&i===0)});
-  live.formats.forEach((l,i)=>{l.classList.toggle('unknown',!s.format);l.classList.toggle('on',s.format===FORMATS[i])});
+  live.formats.forEach((l,i)=>{l.classList.toggle('unknown',!s.settings?.format);l.classList.toggle('on',s.settings?.format===FORMATS[i])});
   for(const kind in fields)fields[kind].forEach((f,i)=>{f.maxLength=s.name_length;if(document.activeElement!==f)f.value=s.names[kind][i]});
   for(const row of [inLamps,live.in])row.forEach((l,i)=>l.classList.toggle('on',!!s.lit[i]));
   for(const row of [outLamps,live.out])row.forEach((l,i)=>l.classList.toggle('on',!!s.lit_out?.[i]));

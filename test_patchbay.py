@@ -11,17 +11,17 @@ from pathlib import Path
 from unittest.mock import patch
 
 import patchbay
-from patchbay import Lamps, Midi, Patchbay, decode, decode_format, encode, find, host_ok, input_pattern, request, sent_bytes
+from patchbay import Lamps, Midi, Patchbay, decode, decode_settings, encode, find, host_ok, input_pattern, request, sent_bytes
 
 NAMES = ['Midi Through:Midi Through Port-0 14:0', *(f'MidiSport 8x8:MidiSport 8x8 MIDI {n} 36:{n - 1}' for n in range(1, 9)),
          'MidiSport 8x8:MidiSport 8x8 Control 36:8']
 STRAIGHT = [[n] for n in range(1, 9)]
 
 
-def settings(rate):
-    """As a real MIDISPORT 8x8/s gave it, with this frame rate."""
+def settings(rate, program=2):
+    """As a real MIDISPORT 8x8/s gave it, with this frame rate and program."""
     raw = bytearray.fromhex('f0 00 01 05 7f 00 00 04 00 02 01 00 00 00 00 00 00 00 00 00 00 00 00 00 0a 02 f7')
-    raw[14] = rate
+    raw[14], raw[25] = rate, program
     return bytes(raw)
 
 
@@ -72,13 +72,13 @@ class LookTests(Base):
     def test_look(self):
         device = Device()
         bay = self.bay(device)
-        self.assertEqual(bay.look(), '25')
+        self.assertEqual(bay.look(), dict(format='25', program=2))
         self.assertEqual([message[9:] for message in device.sent], [(0x42, 0xF7)])
-        device.settings = settings(4)
+        device.settings = settings(4, 5)
         with bay.line:  # Busy with a program: asks nothing.
-            self.assertEqual(bay.look(), '25')
+            self.assertEqual(bay.look(), dict(format='25', program=2))
         self.assertEqual(len(device.sent), 1)
-        self.assertEqual(bay.look(), '29.97')
+        self.assertEqual(bay.look(), dict(format='29.97', program=5))
         device.silent = True
         self.assertIsNone(bay.look())
         self.assertEqual(device.open, 0)
@@ -94,10 +94,11 @@ class MessageTests(unittest.TestCase):
         for routes in (STRAIGHT, [[]] * 8, [[8, 1], [5, 4]] + [list(range(1, 9))] * 6):
             self.assertEqual(decode(encode(3, routes), 3), [sorted(outs) for outs in routes])
 
-    def test_format(self):
-        self.assertEqual([decode_format(settings(n)) for n in range(6)], ['24', '25', '30D', '30', '29.97', None])
+    def test_settings(self):
+        self.assertEqual([decode_settings(settings(n))['format'] for n in range(6)], ['24', '25', '30D', '30', '29.97', None])
+        self.assertEqual([decode_settings(settings(1, n))['program'] for n in (0, 1, 5, 8, 9)], [None, 1, 5, 8, None])
         for raw in (encode(1, STRAIGHT), settings(1)[:-1], ()):
-            self.assertIsNone(decode_format(raw))
+            self.assertIsNone(decode_settings(raw))
 
     def test_wrong(self):
         good = encode(1, STRAIGHT)

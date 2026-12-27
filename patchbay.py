@@ -24,7 +24,8 @@ NUMBERS = range(1, 9)
 HEAD = (0xF0, 0x00, 0x01, 0x05, 0x7F, 0x00, 0x00, 0x04, 0x00)
 PATCH, REQUEST = 0x01, 0x41
 SETTINGS, SETTINGS_REQUEST = 0x02, 0x42
-FORMATS = ('24', '25', '30D', '30', '29.97')  # Of byte 14 of the settings, found out with a real device.
+# In the settings, found out with a real device: byte 14 is the frame rate, byte 25 the program chosen with Reset.
+FORMATS = ('24', '25', '30D', '30', '29.97')
 LENGTH = 28       # A program: head, PATCH, its number, two bytes per input, F7.
 ANSWER = 1.5      # Seconds to wait for one program.
 QUICK = .4        # And for the settings, while the lamps wait.
@@ -64,12 +65,12 @@ def decode(raw, number=None):
     return [[bit + 1 for bit in range(8) if (raw[11 + 2 * i] | raw[12 + 2 * i] << 4) >> bit & 1] for i in range(8)]
 
 
-def decode_format(raw):
-    """The lamp that is on next to Format, or None for any other message."""
+def decode_settings(raw):
+    """The Format lamp that is on and the program in use, or None for any other message."""
     raw = tuple(raw)
-    if len(raw) != 27 or raw[:4] != HEAD[:4] or raw[9] != SETTINGS or raw[-1] != 0xF7 or raw[14] >= len(FORMATS):
+    if len(raw) != 27 or raw[:4] != HEAD[:4] or raw[9] != SETTINGS or raw[-1] != 0xF7:
         return None
-    return FORMATS[raw[14]]
+    return dict(format=FORMATS[raw[14]] if raw[14] < len(FORMATS) else None, program=raw[25] if raw[25] in NUMBERS else None)
 
 
 # The ports.
@@ -181,7 +182,7 @@ class Patchbay:
         self.midi, self.path, self.now, self.sleep = midi, Path(path), now, sleep
         self.lock = threading.Lock()
         self.line = threading.Lock()  # One question to the device at a time.
-        self.format = None
+        self.settings = None
         self.busy = None        # 'read' or 'write'.
         self.error = self.written = None
         self.locked = False     # The file could not be read: do not write over it.
@@ -285,17 +286,17 @@ class Patchbay:
         self.written = number
 
     def look(self):
-        """The Format lamp that is on, or None when the device does not say. Asks nothing while it reads or writes."""
+        """The settings of the device, or None when it does not say. Asks nothing while it reads or writes."""
         if self.line.acquire(blocking=False):
             try:
-                self.format = self._ask_format()
+                self.settings = self._ask_settings()
             except Exception:
-                self.format = None
+                self.settings = None
             finally:
                 self.line.release()
-        return self.format
+        return self.settings
 
-    def _ask_format(self):
+    def _ask_settings(self):
         inp, out = self.midi.open_control()
         try:
             out.send_message([*HEAD, SETTINGS_REQUEST, 0xF7])
@@ -304,8 +305,8 @@ class Patchbay:
                 event = inp.get_message()
                 if event is None:
                     self.sleep(.01)
-                elif decode_format(event[0]):
-                    return decode_format(event[0])
+                elif decode_settings(event[0]):
+                    return decode_settings(event[0])
         finally:
             self.midi.close(inp)
             self.midi.close(out)
@@ -336,7 +337,7 @@ class Lamps:
 
     def __init__(self, midi, now=time.monotonic, sent=sent_bytes, look=lambda: None):
         self.midi, self.now, self.sent, self.look = midi, now, sent, look
-        self.format = None
+        self.settings = None
         self.watched, self.heard, self.present, self.error = None, {}, False, None
         self.counts, self.went = {}, {}
         self.wake = threading.Event()
@@ -382,7 +383,7 @@ class Lamps:
                             ports = self.midi.open_inputs()
                     if wanted:
                         self.present, self.error = self.midi.present(), None
-                        self.format = self.look() if self.present else None
+                        self.settings = self.look() if self.present else None
                 if wanted:
                     self._count()
                 else:
@@ -437,7 +438,7 @@ def handler(patchbay, lamps):
             elif self.path == '/state':
                 lamps.watch()
                 data = patchbay.snapshot()
-                self.reply(200, dict(data, present=lamps.present, lit=lamps.lit(), lit_out=lamps.lit_out(), format=lamps.format if lamps.present else None, error=data['error'] or lamps.error))
+                self.reply(200, dict(data, present=lamps.present, lit=lamps.lit(), lit_out=lamps.lit_out(), settings=lamps.settings if lamps.present else None, error=data['error'] or lamps.error))
             else:
                 self.reply(404, dict(error='Not found'))
 
