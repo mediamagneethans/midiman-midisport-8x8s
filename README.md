@@ -1,8 +1,11 @@
 # MIDISPORT 8x8/s
 
-Keeps the old Midiman/M-Audio MIDISPORT 8x8/s useful, now that its software no longer runs on current computers:
+MIDISPORT 8x8/s is a 19-inch rack USB to MIDI-interface (8 DIN in / 8 DIN out, 128×128 Channels) with build-in SMPTE/MTC-sync. It was manufactured by Midiman, the predecessor of M-Audio, in the early 2000.
+
+This interface keeps the hardware patchbay useful, now that its software no longer runs on current computers:
 
 - **A patchbay editor in your browser.** Reads the eight programs that the device uses without a computer, lets you change them by clicking, writes them and checks the result.
+  
 - **An installer for Debian and Raspberry Pi OS.** Loads the firmware when you plug the device in, so that Linux sees 8 MIDI inputs and 8 MIDI outputs.
 
 ![The patchbay editor](docs/patchbay.png)
