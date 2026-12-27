@@ -11,7 +11,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 import patchbay
-from patchbay import Lamps, Midi, Patchbay, decode, encode, find, host_ok, input_pattern, request
+from patchbay import Lamps, Midi, Patchbay, decode, encode, find, host_ok, input_pattern, request, sent_bytes
 
 NAMES = ['Midi Through:Midi Through Port-0 14:0', *(f'MidiSport 8x8:MidiSport 8x8 MIDI {n} 36:{n - 1}' for n in range(1, 9)),
          'MidiSport 8x8:MidiSport 8x8 Control 36:8']
@@ -89,7 +89,7 @@ class PatchbayTests(Base):
         self.assertEqual((bay.error, device.sent, device.open), (None, [request(n) for n in range(1, 9)], 0))
         self.assertEqual(self.bay(None).snapshot()['routes'], [STRAIGHT] * 8)
 
-    def test_writes_one_program_and_the_original_stays(self):
+    def test_writes_one_program(self):
         device = Device()
         bay = self.bay(device)
         bay.run()
@@ -99,17 +99,17 @@ class PatchbayTests(Base):
         self.assertEqual((bay.error, bay.written, device.sent, device.open), (None, 3, [request(3), new, request(3)], 0))
         bay.run()
         again = self.bay(None).snapshot()
-        self.assertEqual((again['routes'][2], again['original'][2]), ([[1, 8]] * 8, STRAIGHT))
-        self.assertEqual(again['routes'][3:], [STRAIGHT] * 5)
+        self.assertEqual(again['routes'], [STRAIGHT] * 2 + [[[1, 8]] * 8] + [STRAIGHT] * 5)
 
     def test_what_the_device_did_not_keep_is_told(self):
         bay = self.bay(Device(lambda message: encode(message[10], STRAIGHT)))
         bay.run()
+        before = bay.last
         bay.run(encode(2, [[]] * 8))
         self.assertIn('Not written', bay.error)
-        self.assertEqual((bay.written, bay.last), (None, bay.original))
+        self.assertEqual((bay.written, bay.last), (None, before))
 
-    def test_nothing_is_written_without_the_original_or_an_answer(self):
+    def test_nothing_is_written_without_reading_or_an_answer(self):
         device = Device()
         bay = self.bay(device)
         with self.assertRaises(RuntimeError):
@@ -124,12 +124,12 @@ class PatchbayTests(Base):
 
     def test_a_broken_file_is_not_written_over(self):
         self.path.parent.mkdir()
-        self.path.write_text('{"original": 3}')
+        self.path.write_text('{"last": 3}')
         bay = self.bay(Device())
         for work in (bay.start, lambda: bay.rename(patchbay.no_names())):
             with self.assertRaises(RuntimeError):
                 work()
-        self.assertEqual(self.path.read_text(), '{"original": 3}')
+        self.assertEqual(self.path.read_text(), '{"last": 3}')
 
     def test_names(self):
         bay = self.bay(Device())
@@ -202,6 +202,46 @@ class PortTests(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             midi.open_control()
         self.assertEqual(self.rtmidi.clients, [])
+
+    def test_what_linux_counts(self):
+        def card(number, usb, counts):
+            folder = cards / f'card{number}'
+            folder.mkdir()
+            (folder / 'usbid').write_text(usb + '\n')
+            # As written by sound/core/rawmidi.c, with one output in use.
+            (folder / 'midi0').write_text('MidiSport 8x8\n\nType: Legacy\n' + ''.join(
+                f'Output {i}\n  Tx bytes     : {count}\n' + ('  Owner PID    : 9\n  Mode         : native\n  Buffer size  : 4096\n  Avail        : 4096\n' if i == 1 else '')
+                for i, count in enumerate(counts)) + 'Input 0\n  Rx bytes     : 77\n')
+        with tempfile.TemporaryDirectory() as folder:
+            cards = Path(folder)
+            self.assertEqual(sent_bytes(cards), {})
+            card(0, '1234:5678', [5])
+            (cards / 'card1').mkdir()  # Not on USB.
+            self.assertEqual(sent_bytes(cards), {})
+            card(2, '0763:1033', [0, 12, 0, 0, 3, 0, 0, 0, 99])  # The ninth is the control port.
+            self.assertEqual(sent_bytes(cards), {1: 0, 2: 12, 3: 0, 4: 0, 5: 3, 6: 0, 7: 0, 8: 0})
+            card(3, '0763:1033', [0] * 9)
+            self.assertEqual(sent_bytes(cards), {})
+        self.assertEqual(sent_bytes(Path('/does/not/exist')), {})
+
+    def test_the_lamps_at_the_outputs(self):
+        clock, sent = [0.0], {n: 100 for n in range(1, 9)}
+        lamps = Lamps(Midi(), lambda: clock[0], lambda: dict(sent))
+        self.assertIsNone(lamps.lit_out())
+        lamps._count()
+        self.assertEqual(lamps.lit_out(), [False] * 8)  # What went before does not count.
+        sent[3] = 103
+        lamps._count()
+        self.assertEqual(lamps.lit_out(), [n == 3 for n in range(1, 9)])
+        clock[0] = 2
+        lamps._count()
+        self.assertEqual(lamps.lit_out(), [False] * 8)
+        sent.update({3: 0})  # Counted from nothing again.
+        lamps._count()
+        self.assertTrue(lamps.lit_out()[2])
+        sent.clear()
+        lamps._count()
+        self.assertIsNone(lamps.lit_out())
 
     def test_the_lamps(self):
         clock, seen, stop = [0.0], [], threading.Event()

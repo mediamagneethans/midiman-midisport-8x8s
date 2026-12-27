@@ -11,7 +11,7 @@ Keeps the old Midiman/M-Audio MIDISPORT 8x8/s useful, now that its software no l
 
 On a Raspberry Pi 4 with Debian 13 and one real MIDISPORT 8x8/s: loading the firmware, all port names, and reading and writing programs, which stay in the device without power. That reading and writing was done with the program this editor was taken from. **This stand-alone version itself has so far only been tested with a simulated device.** macOS and Windows are untested.
 
-Use it at your own risk. The editor keeps what was in your device at the first reading, so you can go back.
+Use it at your own risk. Writing replaces what was in that program, so download your programs first.
 
 ## Install
 
@@ -41,12 +41,19 @@ python3 patchbay.py
 
 Open http://localhost:8808 on the same computer.
 
-1. **Read device** asks for the eight programs. The first time, they are kept as the original.
-2. Choose a program and click the connections. Rows are inputs, columns are outputs.
-3. **Write to device** writes only that program, then reads it back.
-4. **Original** puts the first contents back into the grid. Write to put them back into the device.
+1. **Read device** asks for the eight programs. Changes on the page that you did not write are forgotten.
+2. **Download** saves all eight programs and the port names in a file, to keep or to share.
+3. Choose a program and click the connections. Rows are inputs, columns are outputs.
+4. **Write to device** writes only that program, then reads it back.
 
-**Download** saves all eight programs and the port names in a file, to keep or to share. **Load file** puts them into the grid; nothing goes to the device until you write.
+**Load file** puts a downloaded file back into the grid. Nothing goes to the device until you write, one program at a time.
+
+The lamps show signal while the page is open:
+
+- **In** lights when something comes in, not counting clock and active sensing.
+- **Out** lights when any program on this computer sends something to that output, clock included. Linux counts this itself; on other systems these lamps are not shown.
+
+Without a computer attached, the device does its own routing and nothing can be shown.
 
 The programs work when the MIDISPORT is used without a computer. With a computer attached, that computer decides what goes where.
 

@@ -3,7 +3,6 @@
 
 The device keeps eight programs: which inputs go to which outputs when it works without a computer.
 This reads them and writes one at a time, only when you press the button, and reads it back.
-What was in the device at the first reading is kept for good as the original.
 
     python3 patchbay.py            then open http://localhost:8808
 
@@ -139,6 +138,27 @@ class Midi:
         return ports
 
 
+CARDS = Path('/proc/asound')
+
+
+def sent_bytes(cards=CARDS):
+    """Output number -> bytes that any program on this computer has sent to it, or {} when that is not known.
+
+    Linux counts them itself, so nothing has to be opened for this. The count cannot tell clock from notes.
+    """
+    found = []
+    for card in cards.glob('card[0-9]*'):
+        try:
+            if (card / 'usbid').read_text().strip() in ('0763:1033', '0763:1031'):
+                found.append((card / 'midi0').read_text())
+        except OSError:
+            continue
+    if len(found) != 1:
+        return {}
+    counts = {int(number) + 1: int(count) for number, count in re.findall(r'^Output (\d+)\n\s*Tx bytes\s*: (\d+)', found[0], re.MULTILINE)}
+    return {number: counts[number] for number in NUMBERS if number in counts}
+
+
 # What is kept.
 
 def no_names():
@@ -151,18 +171,17 @@ class Patchbay:
         self.lock = threading.Lock()
         self.busy = None        # 'read' or 'write'.
         self.error = self.written = None
-        self.locked = False     # The file could not be read: the original may be in it.
-        self.original = self.last = None  # dict(at, programs: eight messages as hex)
+        self.locked = False     # The file could not be read: do not write over it.
+        self.last = None        # dict(at, programs: eight messages as hex)
         self.names = no_names()
         try:
             data = json.loads(self.path.read_text(encoding='utf-8'))
             self.names = self._check_names(data['names'])
-            for key in ('original', 'last'):
-                kept = data[key]
-                if kept is not None and (type(kept['at']) is not str or len(kept['programs']) != 8
-                                         or any(decode(bytes.fromhex(one), n) is None for n, one in enumerate(kept['programs'], 1))):
-                    raise ValueError('incomplete')
-            self.original, self.last = data['original'], data['last']
+            last = data['last']
+            if last is not None and (type(last['at']) is not str or len(last['programs']) != 8
+                                     or any(decode(bytes.fromhex(one), n) is None for n, one in enumerate(last['programs'], 1))):
+                raise ValueError('incomplete')
+            self.last = last
         except FileNotFoundError:
             pass
         except (OSError, ValueError, KeyError, TypeError) as exc:
@@ -173,13 +192,13 @@ class Patchbay:
         """Call with the lock. First the file, then the memory."""
         if self.locked:
             raise RuntimeError(f'{self.path} cannot be read; nothing is written over it')
-        data = dict(original=self.original, last=self.last, names=self.names)
+        data = dict(last=self.last, names=self.names)
         data.update(changes)
         self.path.parent.mkdir(parents=True, exist_ok=True)
         temp = self.path.with_suffix('.tmp')
         temp.write_text(json.dumps(data, indent=2, ensure_ascii=False) + '\n', encoding='utf-8')
         temp.replace(self.path)
-        self.original, self.last, self.names = data['original'], data['last'], data['names']
+        self.last, self.names = data['last'], data['names']
 
     @staticmethod
     def _check_names(names):
@@ -202,8 +221,8 @@ class Patchbay:
                 raise RuntimeError('The MIDISPORT is still busy')
             if self.locked:
                 raise RuntimeError(self.error)
-            if message and self.original is None:
-                raise RuntimeError('Read the device first, so that the original is kept')
+            if message and self.last is None:
+                raise RuntimeError('Read the device first')
             self.busy, self.error, self.written = 'write' if message else 'read', None, None
         threading.Thread(target=self.run, args=(message,), daemon=True).start()
 
@@ -226,7 +245,7 @@ class Patchbay:
             self.midi.close(out)
         new = dict(at=time.strftime('%Y-%m-%d %H:%M'), programs=programs)
         with self.lock:
-            self._keep(original=self.original or new, last=new)
+            self._keep(last=new)
 
     def write(self, message):
         """Only this program. What is kept afterwards is what the device says, not what was sent."""
@@ -267,26 +286,40 @@ class Patchbay:
         raise RuntimeError(f'unknown answer for program {number}: {other}' if other else f'no answer for program {number}')
 
     def snapshot(self):
-        routes = lambda kept: kept and [decode(bytes.fromhex(one)) for one in kept['programs']]
-        last, original = self.last, self.original
+        last = self.last
         return dict(busy=self.busy, error=self.error, written=self.written, at=last and last['at'],
-                    routes=routes(last), original=routes(original), names=self.names, name_length=NAME_LENGTH)
+                    routes=last and [decode(bytes.fromhex(one)) for one in last['programs']], names=self.names, name_length=NAME_LENGTH)
 
 
 class Lamps:
-    """Which inputs receive something, only while a page is open. Also knows whether the device is there."""
+    """Which ports receive or send something, only while a page is open. Also knows whether the device is there."""
 
-    def __init__(self, midi, now=time.monotonic):
-        self.midi, self.now = midi, now
+    def __init__(self, midi, now=time.monotonic, sent=sent_bytes):
+        self.midi, self.now, self.sent = midi, now, sent
         self.watched, self.heard, self.present, self.error = None, {}, False, None
+        self.counts, self.went = {}, {}
         self.wake = threading.Event()
 
     def watch(self):
         self.watched = self.now()
         self.wake.set()
 
+    def _lit(self, times):
+        now = self.now()
+        return [number in times and now - times[number] < LIT for number in NUMBERS]
+
     def lit(self):
-        return [self.now() - self.heard.get(number, -LIT) < LIT for number in NUMBERS]
+        return self._lit(self.heard)
+
+    def lit_out(self):
+        return self._lit(self.went) if self.counts else None
+
+    def _count(self):
+        counts = self.sent()
+        for number, count in counts.items():
+            if self.counts.get(number, count) != count:
+                self.went[number] = self.now()
+        self.counts = counts
 
     def _close(self, ports):
         for port in ports.values():
@@ -308,6 +341,10 @@ class Lamps:
                             ports = self.midi.open_inputs()
                     if wanted:
                         self.present, self.error = self.midi.present(), None
+                if wanted:
+                    self._count()
+                else:
+                    self.counts = {}
                 for number, port in ports.items():
                     while port.get_message() is not None:
                         self.heard[number] = self.now()
@@ -358,7 +395,7 @@ def handler(patchbay, lamps):
             elif self.path == '/state':
                 lamps.watch()
                 data = patchbay.snapshot()
-                self.reply(200, dict(data, present=lamps.present, lit=lamps.lit(), error=data['error'] or lamps.error))
+                self.reply(200, dict(data, present=lamps.present, lit=lamps.lit(), lit_out=lamps.lit_out(), error=data['error'] or lamps.error))
             else:
                 self.reply(404, dict(error='Not found'))
 
