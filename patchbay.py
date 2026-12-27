@@ -23,8 +23,11 @@ from pathlib import Path
 NUMBERS = range(1, 9)
 HEAD = (0xF0, 0x00, 0x01, 0x05, 0x7F, 0x00, 0x00, 0x04, 0x00)
 PATCH, REQUEST = 0x01, 0x41
+SETTINGS, SETTINGS_REQUEST = 0x02, 0x42
+FORMATS = ('24', '25', '30D', '30', '29.97')  # Of byte 14 of the settings, found out with a real device.
 LENGTH = 28       # A program: head, PATCH, its number, two bytes per input, F7.
 ANSWER = 1.5      # Seconds to wait for one program.
+QUICK = .4        # And for the settings, while the lamps wait.
 STORE = .3        # Seconds that the device gets to keep a program, before each look.
 LOOKS = 3
 WATCHED = 6.0     # Seconds that the lamps stay alive after the last request of a page.
@@ -59,6 +62,14 @@ def decode(raw, number=None):
             or number not in (None, raw[10]) or any(value > 15 for value in raw[11:-1])):
         return None
     return [[bit + 1 for bit in range(8) if (raw[11 + 2 * i] | raw[12 + 2 * i] << 4) >> bit & 1] for i in range(8)]
+
+
+def decode_format(raw):
+    """The lamp that is on next to Format, or None for any other message."""
+    raw = tuple(raw)
+    if len(raw) != 27 or raw[:4] != HEAD[:4] or raw[9] != SETTINGS or raw[-1] != 0xF7 or raw[14] >= len(FORMATS):
+        return None
+    return FORMATS[raw[14]]
 
 
 # The ports.
@@ -169,6 +180,8 @@ class Patchbay:
     def __init__(self, midi, path, now=time.monotonic, sleep=time.sleep):
         self.midi, self.path, self.now, self.sleep = midi, Path(path), now, sleep
         self.lock = threading.Lock()
+        self.line = threading.Lock()  # One question to the device at a time.
+        self.format = None
         self.busy = None        # 'read' or 'write'.
         self.error = self.written = None
         self.locked = False     # The file could not be read: do not write over it.
@@ -228,7 +241,8 @@ class Patchbay:
 
     def run(self, message=None):
         try:
-            self.write(message) if message else self.read()
+            with self.line:
+                self.write(message) if message else self.read()
         except Exception as exc:
             self.error = ('Not written: ' if message else 'Not read: ') + str(exc)
             print(self.error, flush=True)
@@ -270,6 +284,32 @@ class Patchbay:
             raise RuntimeError(f'the device holds something else in program {number} than was sent')
         self.written = number
 
+    def look(self):
+        """The Format lamp that is on, or None when the device does not say. Asks nothing while it reads or writes."""
+        if self.line.acquire(blocking=False):
+            try:
+                self.format = self._ask_format()
+            except Exception:
+                self.format = None
+            finally:
+                self.line.release()
+        return self.format
+
+    def _ask_format(self):
+        inp, out = self.midi.open_control()
+        try:
+            out.send_message([*HEAD, SETTINGS_REQUEST, 0xF7])
+            until = self.now() + QUICK
+            while self.now() < until:
+                event = inp.get_message()
+                if event is None:
+                    self.sleep(.01)
+                elif decode_format(event[0]):
+                    return decode_format(event[0])
+        finally:
+            self.midi.close(inp)
+            self.midi.close(out)
+
     def _ask(self, inp, out, number):
         while inp.get_message():
             pass
@@ -294,8 +334,9 @@ class Patchbay:
 class Lamps:
     """Which ports receive or send something, only while a page is open. Also knows whether the device is there."""
 
-    def __init__(self, midi, now=time.monotonic, sent=sent_bytes):
-        self.midi, self.now, self.sent = midi, now, sent
+    def __init__(self, midi, now=time.monotonic, sent=sent_bytes, look=lambda: None):
+        self.midi, self.now, self.sent, self.look = midi, now, sent, look
+        self.format = None
         self.watched, self.heard, self.present, self.error = None, {}, False, None
         self.counts, self.went = {}, {}
         self.wake = threading.Event()
@@ -341,6 +382,7 @@ class Lamps:
                             ports = self.midi.open_inputs()
                     if wanted:
                         self.present, self.error = self.midi.present(), None
+                        self.format = self.look() if self.present else None
                 if wanted:
                     self._count()
                 else:
@@ -395,7 +437,7 @@ def handler(patchbay, lamps):
             elif self.path == '/state':
                 lamps.watch()
                 data = patchbay.snapshot()
-                self.reply(200, dict(data, present=lamps.present, lit=lamps.lit(), lit_out=lamps.lit_out(), error=data['error'] or lamps.error))
+                self.reply(200, dict(data, present=lamps.present, lit=lamps.lit(), lit_out=lamps.lit_out(), format=lamps.format if lamps.present else None, error=data['error'] or lamps.error))
             else:
                 self.reply(404, dict(error='Not found'))
 
@@ -450,7 +492,8 @@ def main():
     if args.ports:
         print('\n'.join(midi.names()) or 'No MIDI inputs')
         return
-    patchbay, lamps = Patchbay(midi, args.file), Lamps(midi)
+    patchbay = Patchbay(midi, args.file)
+    lamps = Lamps(midi, look=patchbay.look)
     server = ThreadingHTTPServer((args.listen, args.port), handler(patchbay, lamps))
     stop = threading.Event()
     thread = threading.Thread(target=lamps.run, args=(stop,), daemon=True)

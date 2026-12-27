@@ -103,7 +103,7 @@ From the [manual of the device](https://cf3.zzounds.com/media/MS8x8_manual-584ce
 | Writing lamp | Time code is going out. |
 | Locked lamp | Valid time code is coming in at SMPTE In. With a computer it goes on to it as MIDI Time Code. |
 
-Without a computer, a program change on channel 16 into In 8 also chooses the program. The device remembers its settings without power. The editor cannot show how the switches are set: the manual does not describe that part of the messages.
+Without a computer, a program change on channel 16 into In 8 also chooses the program. The device remembers its settings without power. The editor shows the lamps of the ports, of Mode and of Format. It shows Writing and Locked as hollow lamps, because it is not known whether the device tells about them.
 
 ## How it works
 
@@ -117,6 +117,15 @@ F0 00 01 05 7F 00 00 04 00 01 nn  a1 b1 ... a8 b8 F7   the answer; sending it wr
 ```
 
 For each input, `a` has a bit for outputs 1-4 and `b` for outputs 5-8, lowest bit first.
+
+The settings are another message. The manual does not describe it; this was found out with a real device:
+
+```
+F0 00 01 05 7F 00 00 04 00 42 F7                       asks for the settings
+F0 00 01 05 7F 00 00 04 00 02 xx xx xx xx ff ... F7    the answer, 27 bytes
+```
+
+`ff` is the frame rate: 0 = 24, 1 = 25, 2 = 30D, 3 = 30, 4 = 29.97. Mode is not in it, but the ports are only there in Mode USB. The editor asks for the settings every two seconds while the page is open, and never writes them.
 
 Tests, without a device: `python3 -m unittest`
 

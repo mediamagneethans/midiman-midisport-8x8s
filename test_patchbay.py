@@ -11,17 +11,25 @@ from pathlib import Path
 from unittest.mock import patch
 
 import patchbay
-from patchbay import Lamps, Midi, Patchbay, decode, encode, find, host_ok, input_pattern, request, sent_bytes
+from patchbay import Lamps, Midi, Patchbay, decode, decode_format, encode, find, host_ok, input_pattern, request, sent_bytes
 
 NAMES = ['Midi Through:Midi Through Port-0 14:0', *(f'MidiSport 8x8:MidiSport 8x8 MIDI {n} 36:{n - 1}' for n in range(1, 9)),
          'MidiSport 8x8:MidiSport 8x8 Control 36:8']
 STRAIGHT = [[n] for n in range(1, 9)]
 
 
+def settings(rate):
+    """As a real MIDISPORT 8x8/s gave it, with this frame rate."""
+    raw = bytearray.fromhex('f0 00 01 05 7f 00 00 04 00 02 01 00 00 00 00 00 00 00 00 00 00 00 00 00 0a 02 f7')
+    raw[14] = rate
+    return bytes(raw)
+
+
 class Device:
     """The control port, with eight programs behind it. Like python-rtmidi, it can be opened as both."""
     def __init__(self, keeps=lambda message: message):
         self.kept = {n: encode(n, STRAIGHT) for n in range(1, 9)}
+        self.settings = settings(1)
         self.keeps, self.sent, self.waiting, self.open, self.silent = keeps, [], [], 0, False
 
     def open_control(self):
@@ -36,7 +44,11 @@ class Device:
         self.sent.append(message)
         if message[9] == 1:
             self.kept[message[10]] = self.keeps(message)
-        elif not self.silent:
+        elif self.silent:
+            return
+        elif message[9] == 0x42:
+            self.waiting += [([0xF1, 0], 0), (list(self.settings), 0)]
+        else:
             self.waiting += [([0xF1, 0], 0), (list(self.kept[message[10]]), 0)]
 
     def get_message(self):
@@ -56,6 +68,22 @@ class Base(unittest.TestCase):
         return Patchbay(device, self.path, lambda: self.time, sleep)
 
 
+class LookTests(Base):
+    def test_look(self):
+        device = Device()
+        bay = self.bay(device)
+        self.assertEqual(bay.look(), '25')
+        self.assertEqual([message[9:] for message in device.sent], [(0x42, 0xF7)])
+        device.settings = settings(4)
+        with bay.line:  # Busy with a program: asks nothing.
+            self.assertEqual(bay.look(), '25')
+        self.assertEqual(len(device.sent), 1)
+        self.assertEqual(bay.look(), '29.97')
+        device.silent = True
+        self.assertIsNone(bay.look())
+        self.assertEqual(device.open, 0)
+
+
 class MessageTests(unittest.TestCase):
     def test_known_messages(self):
         self.assertEqual(bytes(request(3)).hex(), 'f00001057f000004004103f7')
@@ -65,6 +93,11 @@ class MessageTests(unittest.TestCase):
     def test_there_and_back(self):
         for routes in (STRAIGHT, [[]] * 8, [[8, 1], [5, 4]] + [list(range(1, 9))] * 6):
             self.assertEqual(decode(encode(3, routes), 3), [sorted(outs) for outs in routes])
+
+    def test_format(self):
+        self.assertEqual([decode_format(settings(n)) for n in range(6)], ['24', '25', '30D', '30', '29.97', None])
+        for raw in (encode(1, STRAIGHT), settings(1)[:-1], ()):
+            self.assertIsNone(decode_format(raw))
 
     def test_wrong(self):
         good = encode(1, STRAIGHT)
