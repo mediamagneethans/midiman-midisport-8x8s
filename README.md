@@ -11,7 +11,7 @@ Keeps the old Midiman/M-Audio MIDISPORT 8x8/s useful, now that its software no l
 
 On a Raspberry Pi 4 with Debian 13 and one real MIDISPORT 8x8/s: loading the firmware, all port names, reading and writing programs, the check afterwards and the lamps. Programs stay in the device without power. macOS and Windows are untested.
 
-Use it at your own risk. Writing replaces what was in that program, so download your programs first.
+Use it at your own risk. Writing replaces what was in that program, so download your configuration first.
 
 ## Install
 
@@ -45,9 +45,9 @@ The page reads the eight programs from the device by itself: when it opens and e
 
 1. Choose a program and click an input on the left. Its cables light up. Then click the outputs on the right that it should go to.
 2. **Write to device** stays grey until you change something. It writes only that program, then reads it back. A dot marks a program with changes that you did not write yet. Reload the page to forget those changes.
-3. **Download** saves all eight programs and the port names in a file, to keep or to share.
+3. **Download configuration** saves all eight programs and the port names in a file, to keep or to share.
 
-**Load file** puts a downloaded file back on the page. Nothing goes to the device until you write, one program at a time.
+**Load configuration** puts a downloaded file back on the page. Nothing goes to the device until you write, one program at a time.
 
 The lamps show signal while the page is open:
 

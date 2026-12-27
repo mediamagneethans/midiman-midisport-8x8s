@@ -44,7 +44,7 @@ button{font:inherit;color:var(--text);cursor:pointer}button:disabled{opacity:.45
 <section class="unit" id="back" aria-label="Back of the device"></section>
 <p id="info" role="status"></p>
 <section class="patch" aria-label="Patchbay">
-<div class="bar"><div id="programs"><span>Program</span></div><button id="write" type="button" title="Writes only this program and reads it back">Write to device</button><span class="space"></span><button id="save" type="button" title="All eight programs as shown, and the names">Download</button><button id="load" type="button" title="Puts the programs of a file on the page; write them afterwards">Load file</button><input id="file" type="file" accept=".json,application/json" hidden></div>
+<div class="bar"><div id="programs"><span>Program</span></div><button id="write" type="button" title="Writes only this program and reads it back">Write to device</button><span class="space"></span><button id="save" type="button" title="All eight programs as shown, and the names">Download configuration</button><button id="load" type="button" title="Puts the programs of a file on the page; write them afterwards">Load configuration</button><input id="file" type="file" accept=".json,application/json" hidden></div>
 <p id="status" role="status"></p>
 <div class="routes"><div id="ins" class="side"></div><svg id="cables" viewBox="0 0 100 400" preserveAspectRatio="none" aria-hidden="true"></svg><div id="outs" class="side outs"></div></div>
 </section>
@@ -135,11 +135,11 @@ async function post(path,body={}){sending=true;note='';show();
   try{const r=await fetch('/'+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}),d=await r.json();if(!r.ok)throw Error(d.error);await refresh();return true}
   catch(e){note=e.message;return false}finally{sending=false;show()}}
 $('write').onclick=()=>post('write',{number:program(),routes:drafts[program()]});
-$('save').onclick=()=>{const data={programs:state.routes.map((r,i)=>drafts[i+1]||r),names:state.names},url=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'})),a=el('a');a.href=url;a.download='midisport-programs.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),10000)};
+$('save').onclick=()=>{const data={programs:state.routes.map((r,i)=>drafts[i+1]||r),names:state.names},url=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'})),a=el('a');a.href=url;a.download='midisport-configuration.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),10000)};
 $('load').onclick=()=>$('file').click();
 $('file').onchange=async()=>{const file=$('file').files[0];$('file').value='';if(!file)return;
   let data;try{data=JSON.parse(await file.text())}catch(e){}
-  if(!Array.isArray(data?.programs)||data.programs.length!==8||!data.programs.every(valid)){note='This is not a file with programs';return show()}
+  if(!Array.isArray(data?.programs)||data.programs.length!==8||!data.programs.every(valid)){note='This is not a configuration file';return show()}
   if(data.names&&!await post('names',data.names))return;
   data.programs.forEach((r,i)=>{drafts[i+1]=r});show();
   note=Object.keys(drafts).length?'':'The device already has these programs.';show()};
