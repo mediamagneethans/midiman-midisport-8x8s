@@ -13,9 +13,8 @@ header{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-betw
 button{font:inherit;color:var(--text);cursor:pointer}button:disabled{opacity:.45;cursor:default}
 :focus-visible{outline:2px solid #7db7ff;outline-offset:1px}
 /* The device, as drawn in its manual */
-.unit{display:flex;flex-wrap:wrap;align-items:stretch;justify-content:space-between;gap:4px 0;margin-bottom:8px;padding:8px 12px;background:linear-gradient(#34373c,#292c30);border:1px solid #4a4e54;border-radius:6px}
-.unit>div{display:flex;flex-wrap:wrap;align-items:stretch}
-#back>div:first-child{flex:1}
+.unit{display:flex;flex-wrap:wrap;align-items:stretch;gap:6px;margin-bottom:8px;padding:8px;background:linear-gradient(#34373c,#292c30);border:1px solid #4a4e54;border-radius:6px}
+.unit>div{display:flex;flex:1 1 auto;flex-wrap:wrap;align-items:stretch;justify-content:space-evenly;border:1px solid #ffffff1c;border-radius:8px;background:#0000001a}
 .part{display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:6px;min-width:40px;min-height:76px;padding:6px;font-size:12px;line-height:1.2;color:var(--muted);background:none;border:1px solid transparent;border-radius:6px}
 .part:hover{background:#ffffff10}.part[aria-pressed=true]{color:var(--text);background:#ffffff14;border-color:var(--on)}
 .shape{display:flex;align-items:center;gap:5px;height:40px}.shape svg{display:block}.count{display:grid;justify-items:center;gap:4px;width:13px}
@@ -35,7 +34,6 @@ button{font:inherit;color:var(--text);cursor:pointer}button:disabled{opacity:.45
 .jack:not(:disabled):hover .plug{stroke:var(--text)}.jack[aria-pressed=true] .plug{fill:var(--cable);stroke:var(--cable)}.jack[aria-pressed=true] text,.jack[aria-pressed=true] .pin{fill:#17181a}
 #cables{width:100%;height:400px;display:block}#cables path{fill:none;stroke-width:3;opacity:.35;vector-effect:non-scaling-stroke}#cables path.chosen{stroke-width:6;opacity:1}
 .note{margin:12px 0 0;font-size:13px;color:var(--muted)}
-@media(max-width:1000px){#back>div:first-child{flex-basis:100%}}
 @media(max-width:600px){.unit{padding:6px}.port{gap:4px}.port input{padding:0 4px;font-size:13px}.part{padding:4px 3px;min-width:36px}#info{min-height:92px}#status{min-height:48px}.routes{grid-template-columns:minmax(0,1fr) 84px minmax(0,1fr)}}
 </style>
 </head>
@@ -71,7 +69,7 @@ const push='<i class="push"></i>',lamp='<i class="led unknown"></i>';
 const PARTS={
   front:[[
     ['In 8',jack('in',8),'MIDI In 8','For the instrument you connect often. A program change on channel 16 here also chooses the program, when there is no computer.'],
-    ['Out 8',jack('out',8),'MIDI Out 8','The eighth output, on the front.'],
+    ['Out 8',jack('out',8),'MIDI Out 8','The eighth output, on the front.']],[
     ['Reset',push,'MIDI Reset','A short press stops hanging notes. Hold it to choose a program: the one MIDI In lamp that stays dark is its number. Below, that program has a green line.'],
     ['MIDI In','in','MIDI In lamps','Light up when something comes in. On this page without clock.'],
     ['MIDI Out','out','MIDI Out lamps','Light up when the computer sends something, clock too.']],[
@@ -79,17 +77,17 @@ const PARTS={
     ['Writing',lamp,'Writing','Lights up while time code goes out.'],
     ['Locked',lamp,'Locked','Lights up when valid time code comes in at SMPTE In.'],
     ['Format',push,'Format','Chooses the frame rate of the time code.'],
-    ['Frame rate','formats','Format lamps','Show the frame rate of the time code. 30D is drop frame.'],
+    ['Frame rate','formats','Format lamps','Show the frame rate of the time code. 30D is drop frame.']],[
     ['Mode',push,'Mode','Press until the lamp you want is on. For this page that is USB.'],
     ['USB','mode','Mode USB','Pulses steadily when the computer uses the ports. Blinks when the device works by itself, with the chosen program.'],
     ['PC','mode','Mode PC','For the old serial connection to a PC.'],
     ['Mac','mode','Mode Mac','For the old serial connection to a Mac.'],
     ['Cable','mode','Mode Cable Test','Tests a MIDI cable from In 8 to Out 8. The lamps stay on when it is good and flash when it is not.'],
-    ['Thru','mode','Mode Thru','Sends every input to every output, without the programs and without the computer.'],
+    ['Thru','mode','Mode Thru','Sends every input to every output, without the programs and without the computer.']],[
     ['Power',push,'Power','Switches the device on. Do this before you start the computer.']]],
   back:[[
-    ['9V DC',hole,'Power supply','9 volt DC, 500 mA.'],
-    ['SMPTE In / Out',hole+hole,'SMPTE In and Out','Time code from and to a tape machine, for example. This is sound, not MIDI.'],
+    ['9V DC',hole,'Power supply','9 volt DC, 500 mA.']],[
+    ['SMPTE In / Out',hole+hole,'SMPTE In and Out','Time code from and to a tape machine, for example. This is sound, not MIDI.']],[
     ['PC / Mac',serial,'PC / Mac Host','The old serial connection. Not needed with USB.'],
     ['USB',usb,'USB','To the computer. The edge is green on this page when the device is found.']],[
     ['MIDI In 1 – 7',row('in'),'MIDI In 1 to 7','From the MIDI Out of your instruments. A yellow one receives something.']],[
