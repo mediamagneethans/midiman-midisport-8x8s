@@ -9,7 +9,7 @@ Keeps the old Midiman/M-Audio MIDISPORT 8x8/s useful, now that its software no l
 
 ## What has been tested
 
-On a Raspberry Pi 4 with Debian 13 and one real MIDISPORT 8x8/s: loading the firmware, all port names, and reading and writing programs, which stay in the device without power. That reading and writing was done with the program this editor was taken from. **This stand-alone version itself has so far only been tested with a simulated device.** macOS and Windows are untested.
+On a Raspberry Pi 4 with Debian 13 and one real MIDISPORT 8x8/s: loading the firmware, all port names, reading and writing programs, the check afterwards and the lamps. Programs stay in the device without power. macOS and Windows are untested.
 
 Use it at your own risk. Writing replaces what was in that program, so download your programs first.
 
@@ -64,6 +64,45 @@ The programs work when the MIDISPORT is used without a computer. With a computer
 | `--ports` | Show the names of the MIDI inputs and stop |
 | `--control NAME` | Part of the name of the control port, if it is not found by itself |
 | `--file PATH` | Where the programs and names are kept, normally `~/.config/midisport-8x8s/patchbay.json` |
+
+## Connections, switches and lamps
+
+From the [manual of the device](https://cf3.zzounds.com/media/MS8x8_manual-584ce2e0bc457ea7acbb630c953e0e40.pdf), in short. The page of the editor has this overview too.
+
+**Connections**
+
+| | |
+|---|---|
+| USB | To the computer. Switch the MIDISPORT on first, then connect or start the computer. |
+| PC / Mac Host | The old serial connection. Not needed with USB. |
+| SMPTE In / Out | Time code from and to a tape machine or similar, as sound. Not MIDI. |
+
+**Mode: press until the lamp you want is on**
+
+| | |
+|---|---|
+| USB | Lamp pulses steadily: the computer has the ports. Lamp blinks: no computer, and the device works as a patchbay with the chosen program. |
+| PC, Mac | The same, for the old serial connection. Not for USB. |
+| Cable Test | Tests a MIDI cable between In 8 and Out 8 on the front. Lamps stay on: good. Lamps flash: bad or not connected. The rest does not work meanwhile. |
+| Thru | Every input goes to every output, whatever the program says. The computer does not have the ports meanwhile. |
+
+**MIDI Reset**
+
+| | |
+|---|---|
+| Short press | Stops hanging notes: sends a reset to all outputs. |
+| Hold | After a second or two, all MIDI In lamps light except one. That one is the number of the program in use. Let go to keep it, or keep holding to step through 1 to 8 and let go at the one you want. |
+
+**SMPTE: only for time code**
+
+| | |
+|---|---|
+| Format | The frame rate of the time code: 24, 25, 29.97, 30D (drop frame) or 30. Does nothing while time code is being read or written. |
+| Write | Starts and stops time code at SMPTE Out, also without a computer. Holding it moves the start time up, one hour for each blink. Normally it starts at 01:00:00:00. |
+| Writing lamp | Time code is going out. |
+| Locked lamp | Valid time code is coming in at SMPTE In. With a computer it goes on to it as MIDI Time Code. |
+
+Without a computer, a program change on channel 16 into In 8 also chooses the program. The device remembers its settings without power. The editor cannot show how the switches are set: the manual does not describe that part of the messages.
 
 ## How it works
 

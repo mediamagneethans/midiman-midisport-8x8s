@@ -19,6 +19,7 @@ button:disabled,select:disabled{opacity:.45;cursor:default}button.lit{color:#1d1
 .grid label{display:block;min-width:0;font-size:13px;color:var(--muted)}.grid .out{display:flex;align-items:center;gap:6px}.grid .in{display:grid;grid-template-columns:auto auto 1fr;gap:6px;align-items:center}
 .grid input{width:100%;min-width:0;height:30px;padding:0 5px;font:inherit;font-size:13px;color:var(--text);background:#17181a;border:1px solid var(--edge);border-radius:4px}
 .grid button{min-height:40px;padding:0;background:#17181a}.grid button.lit{background:var(--on)}
+details{margin-top:12px;border-top:1px solid var(--edge)}summary{min-height:44px;display:flex;align-items:center;cursor:pointer}summary::before{content:"\25B8";margin-right:8px}details[open] summary::before{content:"\25BE"}h3{margin:12px 0 4px;font-size:14px}dl{display:grid;grid-template-columns:120px 1fr;gap:12px;margin:0;padding:5px 0;font-size:14px}dt{color:var(--on)}dd{margin:0}
 p.note{margin:12px 0 0;font-size:13px;color:var(--muted)}
 </style>
 </head>
@@ -28,6 +29,25 @@ p.note{margin:12px 0 0;font-size:13px;color:var(--muted)}
 <p id="status" role="status"></p>
 <div class="scroll"><div id="grid" class="grid"></div></div>
 <p class="note">Rows are inputs, columns are outputs. These programs are used when the MIDISPORT works without a computer. The lamps at the inputs show what comes in, without clock. The lamps at the outputs show everything that this computer sends there, clock too. Not an official product of Midiman or M-Audio; the logos belong to their owner.</p>
+<details><summary>Connections, switches and lamps of the device</summary>
+<h3>Connections</h3>
+<dl><dt>USB</dt><dd>To the computer. Switch the MIDISPORT on first, then connect or start the computer.</dd></dl>
+<dl><dt>PC / Mac Host</dt><dd>The old serial connection. Not needed with USB.</dd></dl>
+<dl><dt>SMPTE In / Out</dt><dd>Time code from and to a tape machine or similar, as sound. Not MIDI.</dd></dl>
+<h3>Mode: press until the lamp you want is on</h3>
+<dl><dt>USB</dt><dd>Lamp pulses steadily: the computer has the ports. Lamp blinks: no computer, and the device works as a patchbay with the chosen program.</dd></dl>
+<dl><dt>PC, Mac</dt><dd>The same, for the old serial connection. Not for USB.</dd></dl>
+<dl><dt>Cable Test</dt><dd>Tests a MIDI cable between In 8 and Out 8 on the front. Lamps stay on: good. Lamps flash: bad or not connected. The rest does not work meanwhile.</dd></dl>
+<dl><dt>Thru</dt><dd>Every input goes to every output, whatever the program says. The computer does not have the ports meanwhile.</dd></dl>
+<h3>MIDI Reset</h3>
+<dl><dt>Short press</dt><dd>Stops hanging notes: sends a reset to all outputs.</dd></dl>
+<dl><dt>Hold</dt><dd>After a second or two, all MIDI In lamps light except one. That one is the number of the program in use. Let go to keep it, or keep holding to step through 1 to 8 and let go at the one you want.</dd></dl>
+<h3>SMPTE: only for time code</h3>
+<dl><dt>Format</dt><dd>The frame rate of the time code: 24, 25, 29.97, 30D (drop frame) or 30. Does nothing while time code is being read or written.</dd></dl>
+<dl><dt>Write</dt><dd>Starts and stops time code at SMPTE Out, also without a computer. Holding it moves the start time up, one hour for each blink. Normally it starts at 01:00:00:00.</dd></dl>
+<dl><dt>Writing lamp</dt><dd>Time code is going out.</dd></dl>
+<dl><dt>Locked lamp</dt><dd>Valid time code is coming in at SMPTE In. With a computer it goes on to it as MIDI Time Code.</dd></dl>
+<p class="note">Without a computer, a program change on channel 16 into In 8 also chooses the program. The device remembers its settings without power. This page cannot show how the switches are set: the manual does not describe that part of the messages.</p></details>
 </main>
 <script>
 const $=id=>document.getElementById(id),drafts={},cells=[],lamps=[],outLamps=[],fields={inputs:[],outputs:[]};
