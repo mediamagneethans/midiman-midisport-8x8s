@@ -1,6 +1,6 @@
 # MIDISPORT 8x8/s
 
-MIDISPORT 8x8/s is a 19-inch rack USB to MIDI-interface (8 DIN in / 8 DIN out, 128×128 Channels) with build-in SMPTE/MTC-sync. It was manufactured by Midiman, the predecessor of M-Audio, in the early 2000.
+MIDISPORT 8x8/s is a 19-inch rack USB to MIDI-interface (8 DIN in / 8 DIN out, 128×128 Channels) with build-in SMPTE/MTC-sync. It was manufactured by Midiman, the predecessor of M-Audio, in the early 2000s.
 
 This interface keeps the hardware patchbay useful, now that its software no longer runs on current computers:
 
