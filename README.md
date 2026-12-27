@@ -9,7 +9,7 @@ Keeps the old Midiman/M-Audio MIDISPORT 8x8/s useful, now that its software no l
 
 ## What has been tested
 
-On a Raspberry Pi 4 with Debian 13 and one real MIDISPORT 8x8/s: loading the firmware, all port names, reading and writing programs, the check afterwards and the lamps. Programs stay in the device without power. macOS and Windows are untested.
+On a Raspberry Pi 4 with Debian 13 and one real MIDISPORT 8x8/s: loading the firmware, all port names, reading and writing programs, the check afterwards, the lamps, and following Mode, Format and the program chosen with Reset. Programs stay in the device without power. macOS and Windows are untested.
 
 Use it at your own risk. Writing replaces what was in that program, so download your configuration first.
 
@@ -68,7 +68,7 @@ The programs work when the MIDISPORT is used without a computer. With a computer
 
 ## Connections, switches and lamps
 
-From the [manual of the device](https://cf3.zzounds.com/media/MS8x8_manual-584ce2e0bc457ea7acbb630c953e0e40.pdf), in short. The editor shows a drawing of the front and the back: click a part to see what it does. The drawing follows the manual, so details can differ from the real device.
+From the [manual of the device](https://cf3.zzounds.com/media/MS8x8_manual-584ce2e0bc457ea7acbb630c953e0e40.pdf), in short. The editor shows a drawing of the front and the back: click a part to see what it does. The drawing follows the manual and was checked against a real device.
 
 **Connections**
 
