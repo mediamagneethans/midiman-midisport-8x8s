@@ -94,6 +94,7 @@ def input_pattern(number):
 
 
 CARDS = Path('/proc/asound')
+LINUX = sys.platform == 'linux'
 
 
 def cards_of_the_device(cards):
@@ -127,7 +128,7 @@ class Midi:
         On Linux from its files: python-rtmidi lets nothing else run while it looks up the names, often for
         many milliseconds, and MIDI would wait for that.
         """
-        if CARDS.is_dir():
+        if LINUX:
             return cards_of_the_device(CARDS)
         return [name for name in self.names() if 'midisport' in name.lower()]
 

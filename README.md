@@ -5,21 +5,33 @@ MIDISPORT 8x8/s is a 19-inch rack USB to MIDI-interface (8 DIN in / 8 DIN out, 1
 This interface keeps the hardware patchbay useful, now that its software no longer runs on current computers:
 
 - **A patchbay editor in your browser.** Reads the eight programs that the device uses without a computer, lets you change them by clicking, writes them and checks the result.
-  
+- **Live routing with filters.** The computer passes MIDI on itself, with a switch for clock and one for start/stop at each output. The device cannot do that alone.
 - **An installer for Debian and Raspberry Pi OS.** Loads the firmware when you plug the device in, so that Linux sees 8 MIDI inputs and 8 MIDI outputs.
 
 ![The patchbay editor](docs/patchbay.png)
 
-## What has been tested
+## Where it works
 
-On a Raspberry Pi 4 with Debian 13 and one real MIDISPORT 8x8/s: loading the firmware, all port names, reading and writing programs, the check afterwards, the lamps, and following Mode, Format and the program chosen with Reset. Programs stay in the device without power. macOS and Windows are untested. Of Live: passing on from one input to one output, and both filters. Live from the page, or with more cables at once, is only tested with simulated MIDI. Starting by itself and the entry in the desktop menu (`autostart.sh`) have not been tried on a real installation yet.
+You need a MIDISPORT 8x8/s and a computer with Linux. Nothing else: no other software, no account, and no internet after installing.
+
+| System | |
+|---|---|
+| Debian 13 on a Raspberry Pi 4 | Used with a real device. Starting by itself (`autostart.sh`) is not tried there yet |
+| Ubuntu 22.04 and 24.04 | Installing, starting with the computer, the page and removing tested; not with a real device |
+| Raspberry Pi OS and other Linux with systemd and apt | Should work, not tested |
+| macOS | Not yet. There is a separate [open source driver](https://github.com/leighsmith/midisport-macos) that lists the 8x8/s, but this editor has not been adapted to it |
+| Windows | No. We know of no driver for current versions |
+
+On a Mac or Windows computer you can still use it: connect the MIDISPORT to a Raspberry Pi and [open the page from your own computer](#patchbay-editor).
+
+Tested with the real device: loading the firmware, all port names, reading and writing programs, the check afterwards, the lamps, and following Mode, Format and the program chosen with Reset. Programs stay in the device without power. Of Live: passing on from one input to one output, and both filters. Live from the page, or with more cables at once, is only tested with simulated MIDI.
 
 Use it at your own risk. Writing replaces what was in that program, so download your configuration first.
 
 ## Install
 
 1. Give the MIDISPORT its own power supply and set the MODE button to **USB**. Do not connect it to the computer yet.
-2. Get this folder and install:
+2. Get this folder and install (without `git`: first `sudo apt install git`):
    ```
    git clone https://github.com/mediamagneethans/midiman-midisport-8x8s
    cd midiman-midisport-8x8s
@@ -34,7 +46,15 @@ Use it at your own risk. Writing replaces what was in that program, so download 
    ./looptest.sh 1 1
    ```
 
-`./uninstall.sh` removes it again.
+To update later:
+
+```
+cd midiman-midisport-8x8s
+git pull
+./autostart.sh
+```
+
+If you gave `autostart.sh` options, give them again. `./uninstall.sh` removes everything, except your names and connections in `~/.config/midisport-8x8s`.
 
 ## Patchbay editor
 
@@ -66,6 +86,8 @@ Without a computer attached, the device does its own routing and nothing can be 
 The programs work when the MIDISPORT is used without a computer. With a computer attached, that computer decides what goes where.
 
 ### Live: a filter for clock and start/stop
+
+![Live, with the switches at the outputs](docs/live.png)
 
 The programs in the device pass on everything or nothing. With **Live**, this computer passes MIDI from the inputs to the outputs itself, and can leave things out per output.
 

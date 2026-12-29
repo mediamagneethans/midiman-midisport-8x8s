@@ -13,7 +13,7 @@ from unittest.mock import patch
 
 import patchbay
 
-patchbay.CARDS = Path('/does/not/exist')  # Not the device of this computer.
+patchbay.LINUX = False  # Ask the simulated ports, not the files of this computer.
 from patchbay import Lamps, Live, Midi, Patchbay, decode, decode_settings, encode, find, host_ok, input_pattern, no_live, request, sent_bytes
 
 NAMES = ['Midi Through:Midi Through Port-0 14:0', *(f'MidiSport 8x8:MidiSport 8x8 MIDI {n} 36:{n - 1}' for n in range(1, 9)),
@@ -267,7 +267,7 @@ class PortTests(unittest.TestCase):
             self.assertEqual(sent_bytes(cards), {})
             card(2, '0763:1033', [0, 12, 0, 0, 3, 0, 0, 0, 99])  # The ninth is the control port.
             self.assertEqual(sent_bytes(cards), {1: 0, 2: 12, 3: 0, 4: 0, 5: 3, 6: 0, 7: 0, 8: 0})
-            with patch.object(patchbay, 'CARDS', cards):
+            with patch.object(patchbay, 'CARDS', cards), patch.object(patchbay, 'LINUX', True):
                 before = Midi().devices()  # Without asking python-rtmidi, which is not there.
                 self.assertEqual(len(before), 1)
                 (cards / 'card2' / 'usbbus').write_text('001/006\n')  # Connected again.

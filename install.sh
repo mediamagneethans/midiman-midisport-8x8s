@@ -7,13 +7,13 @@ RULE=/etc/udev/rules.d/42-midisport-firmware.rules
 stop() { echo "STOPPED: $1"; exit 1; }
 
 [ "$(uname -s)" = Linux ] || stop "this is for Linux"
-sudo -v || stop "no sudo"
+sudo true || stop "no sudo"
 
 echo "=== Packages"
 sudo apt-get update || stop "the package list could not be updated"
 VERSION=$(LC_ALL=C apt-cache policy midisport-firmware | awk '/Candidate:/ {print $2}')
 if [ -z "$VERSION" ] || [ "$VERSION" = "(none)" ]; then
-  stop "midisport-firmware not found: 'non-free-firmware' (Debian 11 and older: 'non-free') is not in your package sources. Nothing was changed"
+  stop "midisport-firmware not found: 'non-free-firmware' (Debian 11 and older: 'non-free', Ubuntu: 'multiverse') is not in your package sources. Nothing was changed"
 fi
 sudo apt-get install -y midisport-firmware fxload alsa-utils python3-rtmidi || stop "installing failed"
 
