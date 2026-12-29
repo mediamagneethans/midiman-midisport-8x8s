@@ -92,7 +92,7 @@ These programs are **Standalone mode**: they work when the MIDISPORT is used wit
 The programs in the device pass on everything or nothing. In **USB mode**, this computer passes MIDI from the inputs to the outputs itself, and can leave things out per output.
 
 1. Choose **USB mode**, next to **Standalone mode**, and connect inputs to outputs. These connections are kept on the computer; the programs in the device stay as they are.
-2. Switch off **Clock** for an output that should not follow the tempo, or only **Start/stop** for one that should follow the tempo without starting. Without Clock there is no Start/stop either.
+2. Switch off **clock** for an output that should not follow the tempo, or only **start/stop** for one that should follow the tempo without starting. Without clock there is no start/stop either.
 3. Click **All channels** at an output to choose which of the 16 MIDI channels go there, for example only channel 10 for a drum machine. SysEx has no channel and always goes through.
 4. **Start USB routing**. Changes then work at once. **Stop USB routing** ends it.
 

@@ -127,7 +127,7 @@ $('device').onclick=()=>{liveView=false;note='';show()};$('live').onclick=()=>{l
 // Every change to the USB routing is kept and works at once.
 function setLive(change){const {on,routes,clock,start,channels}=state.live,plan={on,routes,clock,start,channels,...change};Object.assign(state.live,plan);return post('live',plan)}
 const flip=(list,i)=>list.map((x,at)=>at===i?!x:x);
-const filters=Array.from({length:8},(_,i)=>{const row=el('div','','filter'),name=el('span'),channels=el('button','','channels'),clock=el('button','','switch'),start=el('button','','switch');clock.append(el('i'),'Clock');start.append(el('i'),'Start/stop');for(const b of [clock,start])b.setAttribute('role','switch');channels.type=clock.type=start.type='button';channels.onclick=()=>{picked=i;show();$('pick').showModal()};clock.setAttribute('aria-label','Clock to output '+(i+1));start.setAttribute('aria-label','Start and stop to output '+(i+1));
+const filters=Array.from({length:8},(_,i)=>{const row=el('div','','filter'),name=el('span'),channels=el('button','','channels'),clock=el('button','','switch'),start=el('button','','switch');clock.append(el('i'),'clock');start.append(el('i'),'start/stop');for(const b of [clock,start])b.setAttribute('role','switch');channels.type=clock.type=start.type='button';channels.onclick=()=>{picked=i;show();$('pick').showModal()};clock.setAttribute('aria-label','Clock to output '+(i+1));start.setAttribute('aria-label','Start and stop to output '+(i+1));
   clock.onclick=()=>setLive({clock:flip(state.live.clock,i)});start.onclick=()=>setLive({start:flip(state.live.start,i)});const gate=el('div','','gate');gate.append(clock,start);row.append(name,channels,gate);$('filters').append(row);return{name,channels,clock,start}});
 // The channels of one output: all, none or a choice.
 const ALL=Array.from({length:16},(_,i)=>i+1),setChannels=list=>setLive({channels:state.live.channels.map((x,at)=>at===picked?list:x)});
@@ -151,7 +151,7 @@ function liveText(s,l){
   if(!l.on)return l.routes.some(r=>r.length)?'Off. Nothing passes until you start USB routing.':'Off. Make the connections below, then start USB routing.';
   if(l.error)return 'USB routing does not work: '+l.error;
   if(!l.ready)return s.present?'Starting…':'Started, but the MIDISPORT is not found.';
-  return l.double.length?'Output '+l.double.join(', ')+' gets clock from more than one input. Leave one connected, or switch Clock off.':'USB routing is on. Changes work at once.'}
+  return l.double.length?'Output '+l.double.join(', ')+' gets clock from more than one input. Leave one connected, or switch clock off.':'USB routing is on. Changes work at once.'}
 const called=(s,kind,i)=>(kind==='inputs'?'In ':'Out ')+(i+1)+(s.names[kind][i]?' ('+s.names[kind][i]+')':'');
 function show(){
   const s=state,n=program();if(!s)return;

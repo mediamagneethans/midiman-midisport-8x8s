@@ -60,6 +60,7 @@ def steps(one):
         assert len(saved['programs']) == 8
         main('script:', "$('load').onclick();null")
         until('loading asks the app', lambda: 'load' in asked[-1])
+        saved.pop('live')  # Else the page sets it a moment later, over what is set here below.
         saved['names']['inputs'][0] = "Test 'one'"
         main('give:', json.dumps(saved))
         until('a loaded file reaches the page', lambda: editor.patchbay.names['inputs'][0] == "Test 'one'")
