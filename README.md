@@ -14,8 +14,6 @@ This interface keeps the hardware patchbay useful, now that its software no long
 
 On a Raspberry Pi 4 with Debian 13 and one real MIDISPORT 8x8/s: loading the firmware, all port names, reading and writing programs, the check afterwards, the lamps, and following Mode, Format and the program chosen with Reset. Programs stay in the device without power. macOS and Windows are untested. Starting by itself and the entry in the desktop menu (`autostart.sh`) have not been tried on a real installation yet.
 
-Known problem: `looptest.sh` in this version does not send to the right port and fails. A fix is being tested.
-
 Use it at your own risk. Writing replaces what was in that program, so download your configuration first.
 
 ## Install
@@ -79,7 +77,7 @@ Live goes on when the page is closed, and is on again when the editor starts, un
 
 Do not use Live next to another program that passes MIDI on to the same outputs: everything would arrive twice. Start the editor with `--no-live` on such a computer.
 
-New, and not yet measured on a real device. To measure how much later MIDI arrives, connect OUT 1 to IN 1 and OUT 2 to IN 2 with nothing else attached, turn Live off on the page, and run `python3 livetest.py`.
+On a Raspberry Pi 4, MIDI arrived about 2 ms later, 3 ms in 99 of 100 messages, and once 20 ms. The cause of that last one is probably removed since, but that is not measured yet. To measure it on your computer, connect OUT 1 to IN 1 and OUT 2 to IN 2 with nothing else attached, turn Live off on the page, and run `python3 livetest.py`.
 
 Options, for `autostart.sh` and `patchbay.py`:
 

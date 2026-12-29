@@ -174,6 +174,7 @@ $('file').onchange=async()=>{const file=$('file').files[0];$('file').value='';if
   if(data.live&&state.live&&!await setLive({routes:data.live.routes,clock:data.live.clock,start:data.live.start}))return;
   data.programs.forEach((r,i)=>{drafts[i+1]=r});show();
   note=Object.keys(drafts).length?'':'The device already has these programs.';show()};
+// While Live is on it does not read again: that could hold up MIDI.
 // Reads by itself when the page opens, when the device comes back and with each choice of a program.
-async function poll(){try{await refresh();if(!state.present)unread=true;else if(unread&&!state.busy&&!sending){unread=false;await post('read')}}catch(e){if(state)state.present=false;note='';show();$('present').textContent=e.told||'The program is not running'}setTimeout(poll,250)}poll();
+async function poll(){try{await refresh();if(!state.present)unread=true;else if(unread&&!state.busy&&!sending&&!(state.live?.on&&state.routes)){unread=false;await post('read')}}catch(e){if(state)state.present=false;note='';show();$('present').textContent=e.told||'The program is not running'}setTimeout(poll,250)}poll();
 </script></body></html>

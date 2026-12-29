@@ -93,6 +93,21 @@ def input_pattern(number):
     return rf'^midisport 8x8.*\bmidi {number}(?: \d+:\d+)?$'
 
 
+CARDS = Path('/proc/asound')
+
+
+def cards_of_the_device(cards):
+    """The folders in which Linux tells about it, with the place on USB, which is new each time it is connected."""
+    found = []
+    for card in sorted(cards.glob('card[0-9]*')):
+        try:
+            if (card / 'usbid').read_text().strip() in ('0763:1033', '0763:1031'):
+                found.append((card, (card / 'usbbus').read_text().strip()))
+        except OSError:
+            continue
+    return found
+
+
 class Midi:
     """The device through python-rtmidi."""
 
@@ -105,6 +120,16 @@ class Midi:
         port.close_port()
         if hasattr(port, 'delete'):
             port.delete()
+
+    def devices(self):
+        """Changes when the device comes or goes.
+
+        On Linux from its files: python-rtmidi lets nothing else run while it looks up the names, often for
+        many milliseconds, and MIDI would wait for that.
+        """
+        if CARDS.is_dir():
+            return cards_of_the_device(CARDS)
+        return [name for name in self.names() if 'midisport' in name.lower()]
 
     def names(self):
         import rtmidi
@@ -157,11 +182,6 @@ class Midi:
             raise
         return ports
 
-    def probe(self):
-        """Something that keeps telling the names of the ports, without a new client each time."""
-        import rtmidi
-        return rtmidi.MidiIn()
-
     def open_live(self, heard):
         """Inputs and outputs, number -> port. heard(number, message) comes from another thread, clock included."""
         import rtmidi
@@ -196,19 +216,15 @@ class Midi:
             self.close(port)
 
 
-CARDS = Path('/proc/asound')
-
-
 def sent_bytes(cards=CARDS):
     """Output number -> bytes that any program on this computer has sent to it, or {} when that is not known.
 
     Linux counts them itself, so nothing has to be opened for this. The count cannot tell clock from notes.
     """
     found = []
-    for card in cards.glob('card[0-9]*'):
+    for card, _ in cards_of_the_device(cards):
         try:
-            if (card / 'usbid').read_text().strip() in ('0763:1033', '0763:1031'):
-                found.append((card / 'midi0').read_text())
+            found.append((card / 'midi0').read_text())
         except OSError:
             continue
     if len(found) != 1:
@@ -413,7 +429,7 @@ class Live:
         self.queue, self.wake, self.stopping = queue.SimpleQueue(), threading.Event(), False
         self.plan, self.outs = no_live(), {}
         self.notes, self.pedals, self.running = {}, {}, set()  # What is on, per (input, output).
-        self.clocks = {}  # Input -> when its last clock came in.
+        self.clocks, self.heard = {}, {}  # Input -> when its last clock came in, and its last other message.
         self.ready, self.error, self.threads = False, None, []
 
     @property
@@ -429,6 +445,7 @@ class Live:
         self.wake.set()
 
     def start(self):
+        sys.setswitchinterval(.001)  # The page may not hold up MIDI for long.
         self.threads = [threading.Thread(target=run, daemon=True) for run in (self.send_all, self.watch)]
         for thread in self.threads:
             thread.start()
@@ -451,29 +468,23 @@ class Live:
     # The thread that looks for the device.
 
     def watch(self):
-        ins, outs, names, probe = {}, {}, None, None
+        ins, outs, there = {}, {}, None
         while True:
             try:
                 wanted = self.on and not self.stopping
-                if wanted and probe is None:
-                    probe = self.midi.probe()
-                # The ALSA numbers are in the names, so this also sees a device that was replugged.
-                found = [name for name in probe.get_ports() if 'midisport' in name.lower()] if wanted else None
-                if found != names:
+                found = self.midi.devices() if wanted else None
+                if found != there or found and not self.ready:  # The ports come a little later than the device.
                     self.swap({})
                     self.midi.close_live(ins, outs)
-                    ins, outs, names = {}, {}, None
+                    ins, outs, there = {}, {}, found
                     if found:
                         ins, outs = self.midi.open_live(lambda number, message: self.queue.put(('midi', number, message)))
                         self.swap(outs)
-                    names, self.ready, self.error = found, bool(ins and outs), None
-                if not wanted and probe is not None:
-                    self.midi.close(probe)
-                    probe = None
+                    self.ready, self.error = len(ins) == len(outs) == 8, None
             except Exception as exc:
                 self.swap({})
                 self.midi.close_live(ins, outs)
-                ins, outs, names, self.ready = {}, {}, None, False
+                ins, outs, there, self.ready = {}, {}, None, False
                 if self.error != str(exc):
                     self.error = str(exc)
                     print('Live:', exc, flush=True)
@@ -519,6 +530,8 @@ class Live:
         status, plan = message[0], self.plan
         if status in CLOCK:
             self.clocks[number] = self.now()
+        else:
+            self.heard[number] = self.now()
         if not plan['on']:
             return
         for out in plan['routes'][number - 1]:
@@ -583,8 +596,8 @@ class Live:
 class Lamps:
     """Which ports receive or send something, only while a page is open. Also knows whether the device is there."""
 
-    def __init__(self, midi, now=time.monotonic, sent=sent_bytes, look=lambda: None):
-        self.midi, self.now, self.sent, self.look = midi, now, sent, look
+    def __init__(self, midi, now=time.monotonic, sent=sent_bytes, look=lambda: None, live=None):
+        self.midi, self.now, self.sent, self.look, self.live = midi, now, sent, look, live
         self.settings = None
         self.watched, self.heard, self.present, self.error = None, {}, False, None
         self.counts, self.went = {}, {}
@@ -599,7 +612,7 @@ class Lamps:
         return [number in times and now - times[number] < LIT for number in NUMBERS]
 
     def lit(self):
-        return self._lit(self.heard)
+        return self._lit({**self.heard, **self.live.heard} if self.live and self.live.on else self.heard)
 
     def lit_out(self):
         return self._lit(self.went) if self.counts else None
@@ -616,21 +629,25 @@ class Lamps:
             self.midi.close(port)
 
     def run(self, stop):
-        ports, names, look = {}, None, 0
+        ports, before, look = {}, None, 0
         while not stop.is_set():
             try:
                 wanted = self.watched is not None and self.now() - self.watched < WATCHED
                 if not wanted or self.now() >= look:
                     look = self.now() + 2
-                    # The ALSA numbers are in the names, so this also sees a device that was replugged.
-                    found = [name for name in self.midi.names() if 'midisport' in name.lower()] if wanted else None
-                    if found != names:
+                    # Live hears the inputs already: open nothing twice, and look up no names while it plays.
+                    alone = not (self.live and self.live.on)
+                    found = (self.midi.devices(), alone) if wanted else None
+                    changed = found != before
+                    if changed:
                         self._close(ports)
-                        ports, names = {}, found
-                        if found:
+                        ports, before = {}, found
+                        if found and found[0] and alone:
                             ports = self.midi.open_inputs()
                     if wanted:
-                        self.present, self.error = self.midi.present(), None
+                        if changed or not self.present:
+                            self.present = bool(found[0]) and self.midi.present()
+                        self.error = None
                         self.settings = self.look() if self.present else None
                 if wanted:
                     self._count()
@@ -641,11 +658,11 @@ class Lamps:
                         self.heard[number] = self.now()
             except Exception as exc:
                 self._close(ports)
-                ports, names, self.present = {}, None, False
+                ports, before, self.present = {}, None, False
                 if self.error != str(exc):
                     self.error = str(exc)
                     print('MIDI:', exc, flush=True)
-            self.wake.wait(.1 if ports else 1)
+            self.wake.wait(.1 if ports or before and before[0] else 1)
             self.wake.clear()
         self._close(ports)
 
@@ -748,7 +765,7 @@ def main():
     patchbay = Patchbay(midi, args.file)
     live = None if args.no_live else Live(midi, patchbay)
     # Asking for the settings opens ports each time, which could hold up the clock.
-    lamps = Lamps(midi, look=lambda: patchbay.settings if live and live.on else patchbay.look())
+    lamps = Lamps(midi, look=lambda: patchbay.settings if live and live.on else patchbay.look(), live=live)
     try:
         server = ThreadingHTTPServer((args.listen, args.port), handler(patchbay, lamps, live))
     except OSError as exc:
@@ -759,7 +776,6 @@ def main():
     thread = threading.Thread(target=lamps.run, args=(stop,), daemon=True)
     thread.start()
     if live:
-        sys.setswitchinterval(.001)  # The page may not hold up MIDI for long.
         live.start()
     print(f'Open http://{"localhost" if args.listen == "127.0.0.1" else socket.gethostname() + ".local"}:{args.port}/   (Ctrl+C stops)', flush=True)
     try:

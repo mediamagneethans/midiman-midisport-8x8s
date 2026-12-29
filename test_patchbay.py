@@ -12,6 +12,8 @@ from pathlib import Path
 from unittest.mock import patch
 
 import patchbay
+
+patchbay.CARDS = Path('/does/not/exist')  # Not the device of this computer.
 from patchbay import Lamps, Live, Midi, Patchbay, decode, decode_settings, encode, find, host_ok, input_pattern, no_live, request, sent_bytes
 
 NAMES = ['Midi Through:Midi Through Port-0 14:0', *(f'MidiSport 8x8:MidiSport 8x8 MIDI {n} 36:{n - 1}' for n in range(1, 9)),
@@ -252,6 +254,7 @@ class PortTests(unittest.TestCase):
             folder = cards / f'card{number}'
             folder.mkdir()
             (folder / 'usbid').write_text(usb + '\n')
+            (folder / 'usbbus').write_text('001/005\n')
             # As written by sound/core/rawmidi.c, with one output in use.
             (folder / 'midi0').write_text('MidiSport 8x8\n\nType: Legacy\n' + ''.join(
                 f'Output {i}\n  Tx bytes     : {count}\n' + ('  Owner PID    : 9\n  Mode         : native\n  Buffer size  : 4096\n  Avail        : 4096\n' if i == 1 else '')
@@ -264,6 +267,11 @@ class PortTests(unittest.TestCase):
             self.assertEqual(sent_bytes(cards), {})
             card(2, '0763:1033', [0, 12, 0, 0, 3, 0, 0, 0, 99])  # The ninth is the control port.
             self.assertEqual(sent_bytes(cards), {1: 0, 2: 12, 3: 0, 4: 0, 5: 3, 6: 0, 7: 0, 8: 0})
+            with patch.object(patchbay, 'CARDS', cards):
+                before = Midi().devices()  # Without asking python-rtmidi, which is not there.
+                self.assertEqual(len(before), 1)
+                (cards / 'card2' / 'usbbus').write_text('001/006\n')  # Connected again.
+                self.assertNotEqual(Midi().devices(), before)
             card(3, '0763:1033', [0] * 9)
             self.assertEqual(sent_bytes(cards), {})
         self.assertEqual(sent_bytes(Path('/does/not/exist')), {})
@@ -286,6 +294,20 @@ class PortTests(unittest.TestCase):
         sent.clear()
         lamps._count()
         self.assertIsNone(lamps.lit_out())
+
+    def test_the_lamps_while_live_is_on(self):
+        class On:
+            on, heard = True, {3: 0.0}
+        lamps, stop, clients = Lamps(Midi(), lambda: 0.0, live=On), threading.Event(), []
+        lamps.watch()
+
+        def wait(seconds):
+            clients.append(len(self.rtmidi.clients))
+            stop.set()
+        lamps.wake.wait = wait
+        lamps.run(stop)
+        self.assertEqual((clients, lamps.present), ([0], True))
+        self.assertEqual(lamps.lit(), [n == 3 for n in range(1, 9)])
 
     def test_the_lamps(self):
         clock, seen, stop = [0.0], [], threading.Event()
@@ -413,13 +435,14 @@ class LivePortTests(Base):
         self.assertEqual(rtmidi.clients, [])  # Off, it leaves MIDI alone.
         live.set(plan(n1=[2]))
         wait(lambda: live.ready)
-        self.assertEqual(len(rtmidi.clients), 17)
+        self.assertEqual(len(rtmidi.clients), 16)
         heard([0x90, 60, 9])
         wait(lambda: rtmidi.sent == [(2, (0x90, 60, 9))])
         rtmidi.names = NAMES[:1]  # Unplugged and back.
         live.wake.set()
         wait(lambda: not live.ready)
         rtmidi.names = list(NAMES)
+        live.wake.set()
         live.wake.set()
         wait(lambda: live.ready)
         self.assertEqual(rtmidi.sent[1:], [(2, (0x80, 60, 64))])

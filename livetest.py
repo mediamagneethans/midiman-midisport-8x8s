@@ -59,6 +59,9 @@ def main():
                 time.sleep(.1)
             if not live.ready:
                 raise SystemExit(f'Live does not start: {live.error}')
+            begin = time.perf_counter()
+            midi.names()
+            print(f'Looking up the names of the ports takes {(time.perf_counter() - begin) * 1000:.1f} ms; Live does that only when it starts')
             sent, heard = run(midi, live, plan, SECONDS)
             good = True
             for number in (1, 2):
@@ -68,6 +71,8 @@ def main():
             if good:
                 late = sorted((b - a) * 1000 for (_, a), (_, b) in zip(heard[1], heard[2]))
                 print(f'OK: all {len(sent)} messages arrived in the right order')
+                slow = [(b - heard[1][0][1], (b - a) * 1000) for (_, a), (_, b) in zip(heard[1], heard[2]) if b - a > .005]
+                print(f'More than 5 ms: {len(slow)} times' + ''.join(f'\n  {late:.1f} ms, {at:.1f} s after the start' for at, late in slow[:20]))
                 print(f'Later by Live: {late[len(late) // 2]:.1f} ms as a rule, {late[int(len(late) * .99)]:.1f} ms in 99 of 100, {late[-1]:.1f} ms at most')
             for name, change, gone in (('Clock off', dict(clock=[False] * 8), (0xF8, 0xFA, 0xFC)), ('Start/stop off', dict(start=[False] * 8), (0xFA, 0xFC))):
                 sent, heard = run(midi, live, dict(plan, **change), 2)
