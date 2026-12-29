@@ -7,13 +7,16 @@ Cables 0-7 are MIDI 1-8 and cable 8 is the control port.
 Needs pyusb and libusb-package. Only one program at a time can use the device this way.
 """
 import collections
+import ctypes
+import queue
+import sys
 import threading
 
 VENDOR, PRODUCT = 0x0763, 0x1031
 INPUT, OUTPUTS = 0x82, (0x02, 0x04)   # All inputs come in at one endpoint; even and odd cables go out at their own.
 CONTROL = 8
 AT_ONCE = 6        # The specification allows no more than two packets for a port in one transfer.
-PATIENCE = 1000    # Milliseconds that the device may take for one transfer.
+PATIENCE = 1       # Seconds that a message may wait for its turn.
 LONGEST = 65536    # A longer SysEx is noise.
 KEPT = 1000        # Messages that wait for a reader; older ones are lost.
 
@@ -110,14 +113,120 @@ class OutPort:
         pass
 
 
+class Pipes:
+    """The transfers with the device, through the libusb of pyusb.
+
+    pyusb itself does one transfer at a time and lets a thread wait for each, which made MIDI milliseconds later. Here
+    several reads always wait at the device, and a write is handed over without waiting. One thread hears about both.
+    """
+    READS, WRITES, SIZE = 4, 16, 64
+    BULK, INTERRUPT, COMPLETED = 2, 3, 0
+
+    def __init__(self, device, backend=None, handle=None):
+        import usb.backend.libusb1 as libusb1
+        import usb.util
+        if backend is None:
+            usb.util.claim_interface(device, 0)
+            backend, handle = device._ctx.backend, device._ctx.handle.handle   # Not public; the version is fixed.
+        self.lib, self.context, self.handle = backend.lib, backend.ctx, handle
+        self.lib.libusb_cancel_transfer.argtypes = [ctypes.POINTER(libusb1._libusb_transfer)]
+        self.callback = libusb1._libusb_transfer_cb_fn_p(self.done)
+        self.lock, self.problem, self.waiting, self.all = threading.RLock(), None, set(), {}
+        self.free = queue.SimpleQueue()
+
+    def make(self, endpoint, kind):
+        transfer, buffer = self.lib.libusb_alloc_transfer(0), ctypes.create_string_buffer(self.SIZE)
+        one = transfer.contents
+        one.dev_handle, one.endpoint, one.type, one.length, one.timeout = self.handle, endpoint, kind, self.SIZE, 0
+        one.buffer, one.callback = ctypes.cast(buffer, ctypes.c_void_p), self.callback
+        self.all[ctypes.addressof(one)] = transfer, buffer
+        return ctypes.addressof(one)
+
+    def submit(self, key):
+        """Hand it over; True when that worked."""
+        with self.lock:
+            if self.problem:
+                return False
+            self.waiting.add(key)
+            code = self.lib.libusb_submit_transfer(self.all[key][0])
+            if code:
+                self.waiting.discard(key)
+                self.problem = OSError(f'USB error {code}')
+            return not code
+
+    def start(self, heard, gone):
+        """heard(bytes) for what comes in; gone(problem) once, when nothing is waiting any more."""
+        self.heard, self.gone = heard, gone
+        for _ in range(self.WRITES):
+            self.free.put(self.make(0, self.BULK))
+        for _ in range(self.READS):
+            self.submit(self.make(INPUT, self.INTERRUPT))
+        threading.Thread(target=self.run, daemon=True).start()
+
+    def run(self):
+        hurry()
+        cancelled = False
+        while self.waiting:
+            self.lib.libusb_handle_events(self.context)
+            if self.problem and not cancelled:
+                cancelled = True
+                with self.lock:
+                    for key in self.waiting:
+                        self.lib.libusb_cancel_transfer(self.all[key][0])
+        with self.lock:                    # With the problem known, write() touches no transfer any more.
+            for transfer, _ in self.all.values():
+                self.lib.libusb_free_transfer(transfer)
+        self.gone(self.problem)
+
+    def done(self, transfer):
+        """Called by libusb, in the thread of run()."""
+        one = transfer.contents
+        key = ctypes.addressof(one)
+        with self.lock:
+            self.waiting.discard(key)
+            if one.status != self.COMPLETED:
+                self.problem = self.problem or OSError(f'USB transfer ended with status {one.status}')
+        if one.endpoint & 0x80:
+            raw = ctypes.string_at(one.buffer, one.actual_length)
+            if self.submit(key):
+                try:
+                    self.heard(raw)
+                except Exception as error:
+                    self.problem = error
+        else:
+            self.free.put(key)
+
+    def write(self, endpoint, raw):
+        try:
+            key = self.free.get(timeout=PATIENCE)
+        except queue.Empty:
+            raise RuntimeError('the MIDISPORT does not take any more MIDI') from None
+        with self.lock:
+            if not self.problem:
+                transfer, buffer = self.all[key]
+                ctypes.memmove(buffer, raw, len(raw))
+                transfer.contents.endpoint, transfer.contents.length = endpoint, len(raw)
+                if self.submit(key):
+                    return
+        self.free.put(key)
+        raise RuntimeError('the MIDISPORT is gone')
+
+
+def hurry():
+    """Tells macOS that this thread may not wait for others."""
+    if sys.platform == 'darwin':
+        ctypes.CDLL(None).pthread_set_qos_class_self_np(0x21, 0)   # QOS_CLASS_USER_INTERACTIVE
+
+
 class Link:
     """One connection with the device, from the moment it is found until it goes away."""
 
-    def __init__(self, device, release):
+    def __init__(self, device, release, pipes):
         self.device, self.release = device, release
         self.listeners, self.problem = [], None
         self.sent = dict.fromkeys(range(9), 0)
         self.locks = threading.Lock(), threading.Lock()
+        self.parsers = [Parser() for _ in range(16)]
         try:
             settings = device.get_active_configuration()
         except Exception:
@@ -126,29 +235,26 @@ class Link:
         if not {INPUT, *OUTPUTS} <= {point.bEndpointAddress for point in settings[(0, 0)]}:
             release(device)
             raise RuntimeError('the MIDISPORT looks different on USB than expected')
-        threading.Thread(target=self.read, daemon=True).start()
+        self.pipes = pipes(device)
+        self.pipes.start(self.hear, self.gone)
 
-    def read(self):
-        """The only reader. It never gives up halfway: on a Mac a broken off read can lose MIDI."""
-        parsers = [Parser() for _ in range(16)]
-        try:
-            while True:
-                for cable, piece in unpack(bytes(self.device.read(INPUT, 64, 0))):
-                    for message in parsers[cable].feed(piece):
-                        for port in tuple(self.listeners):
-                            if port.cable == cable:
-                                port.take(message)
-        except Exception as error:
-            self.problem = error
-        finally:
-            self.release(self.device)
+    def hear(self, raw):
+        for cable, piece in unpack(raw):
+            for message in self.parsers[cable].feed(piece):
+                for port in tuple(self.listeners):
+                    if port.cable == cable:
+                        port.take(message)
+
+    def gone(self, problem):
+        self.problem = problem or OSError('gone')
+        self.release(self.device)
 
     def send(self, cable, message):
         if self.problem:
             raise RuntimeError('the MIDISPORT is gone')
-        with self.locks[cable % 2]:
+        with self.locks[cable % 2]:        # Nothing else in the middle of this message.
             for i in range(0, len(message), AT_ONCE):
-                self.device.write(OUTPUTS[cable % 2], pack(cable, message[i:i + AT_ONCE]), PATIENCE)
+                self.pipes.write(OUTPUTS[cable % 2], pack(cable, message[i:i + AT_ONCE]))
         self.sent[cable] += len(message)
 
 
@@ -165,8 +271,10 @@ def let_go(device):
 class UsbMidi:
     """The device as patchbay.py wants it."""
 
-    def __init__(self, find=find_all, release=let_go):
-        self.find, self.release = find, release
+    hurry = staticmethod(hurry)
+
+    def __init__(self, find=find_all, release=let_go, pipes=Pipes):
+        self.find, self.release, self.pipes = find, release, pipes
         self.lock, self.link, self.times = threading.Lock(), None, 0
 
     def connected(self):
@@ -178,7 +286,7 @@ class UsbMidi:
             if len(found) > 1:
                 raise RuntimeError('two of these devices are connected; connect only one')
             if found:
-                self.link = Link(found[0], self.release)
+                self.link = Link(found[0], self.release, self.pipes)
                 self.times += 1
             return self.link
 

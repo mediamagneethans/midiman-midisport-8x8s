@@ -24,6 +24,25 @@ import writetest  # noqa: E402
 SETTINGS = bytes.fromhex('f0 00 01 05 7f 00 00 04 00 02 01 00 00 00 01 00 00 00 00 00 00 00 00 00 0a 07 f7')
 
 
+class Pipes:
+    """The transfers with the simulated device below, one at a time."""
+
+    def __init__(self, device):
+        self.device = device
+
+    def start(self, heard, gone):
+        def run():
+            try:
+                while True:
+                    heard(self.device.read(0x82, 64, 0))
+            except OSError as problem:
+                gone(problem)
+        threading.Thread(target=run, daemon=True).start()
+
+    def write(self, endpoint, raw):
+        self.device.write(endpoint, raw, 1000)
+
+
 class Device:
     """Answers on the control port, keeps programs, and has a cable from every output to the input with that number."""
 
@@ -73,7 +92,7 @@ def until(true, seconds=3):
 class UsbTests(unittest.TestCase):
     def setUp(self):
         self.device, self.here, self.released = Device(), True, []
-        self.midi = UsbMidi(lambda: [self.device] if self.here else [], self.released.append)
+        self.midi = UsbMidi(lambda: [self.device] if self.here else [], self.released.append, Pipes)
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         self.path = Path(folder.name) / 'patchbay.json'

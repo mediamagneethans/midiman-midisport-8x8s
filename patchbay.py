@@ -522,6 +522,7 @@ class Live:
     # The thread that sends.
 
     def send_all(self):
+        getattr(self.midi, 'hurry', lambda: None)()
         while (item := self.queue.get()) is not None:
             self.take(item)
 

@@ -2,7 +2,7 @@
 
 The patchbay editor as an app with a window of its own. No browser, no driver, and Python is inside: it talks to the MIDISPORT 8x8/s over USB itself. The device runs firmware of its own as soon as it is on, so nothing is loaded into it.
 
-**A first version.** With a real device (revision 0110, macOS 26.7.3, Apple silicon) this was tried: reading the settings and the eight programs, writing a program and putting it back, and receiving MIDI. Sending and Live are tested with a simulated device only; `mac/test.sh midi` below tries them on yours.
+**A first version.** With a real device (revision 0110, macOS 26.7.3, Apple silicon) this was tried: reading the settings and the eight programs, writing a program and putting it back, receiving, sending, and Live with its filters. In the Live test all 1202 messages arrived in order, 4.0 ms later as a rule, 9.9 ms in 99 of 100 and 14.9 ms at most. After that the way it talks over USB was changed to be faster; that is not measured with a real device yet.
 
 ## Install
 
