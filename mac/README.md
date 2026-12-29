@@ -29,7 +29,7 @@ Both quit the app first. Open it again afterwards.
 
 ## Building it for others
 
-GitHub builds the app for Apple silicon and Intel with every change (`.github/workflows/mac.yml`), and opens it there without a device. `mac/build.sh FOLDER` does the same on your own Mac.
+GitHub builds the app for Apple silicon and Intel with every change on `main` (`.github/workflows/mac.yml`), and opens it there without a device. `mac/build.sh FOLDER` does the same on your own Mac.
 
 ### Opening a downloaded app for the first time
 

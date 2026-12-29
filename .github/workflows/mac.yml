@@ -1,7 +1,10 @@
 # Builds the Mac app on real Macs of GitHub, tries it there without a device, and keeps it for downloading.
 name: Mac app
+# Only for main: a branch that goes into main would build everything twice. Try a branch with "Run workflow" under Actions.
 on:
+  workflow_dispatch:
   push:
+    branches: [main]
     paths: ['mac/**', 'patchbay.*', 'usbmidi.py', 'livetest.py', 'test_*.py', 'logo/**', '.github/workflows/mac.yml', '!mac/*.md']
 permissions:
   contents: read
