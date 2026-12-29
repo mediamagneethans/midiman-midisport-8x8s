@@ -12,17 +12,17 @@ This interface keeps the hardware patchbay useful, now that its software no long
 
 ## Where it works
 
-You need a MIDISPORT 8x8/s and a computer with Linux. Nothing else: no other software, no account, and no internet after installing.
+You need a MIDISPORT 8x8/s and a computer with Linux, or a Mac. Nothing else: no other software, no account, and no internet after installing.
 
 | System | |
 |---|---|
 | Debian 13 on a Raspberry Pi 4 | Used with a real device. Starting by itself (`autostart.sh`) is not tried there yet |
 | Ubuntu 22.04 and 24.04 | Installing, starting with the computer, the page and removing tested; not with a real device |
 | Raspberry Pi OS and other Linux with systemd and apt | Should work, not tested |
-| macOS | Not yet. A [trial without a driver](mac/README.md) is ready, not tested with a real device |
+| macOS | First version, as an app and without a driver: [mac/README.md](mac/README.md). Reading the programs and receiving MIDI worked with a real device (revision 0110, macOS 26.7.3, Apple silicon); writing and sending are not tried there yet |
 | Windows | No. We know of no driver for current versions |
 
-On a Mac or Windows computer you can still use it: connect the MIDISPORT to a Raspberry Pi and [open the page from your own computer](#patchbay-editor).
+On a Windows computer you can still use it: connect the MIDISPORT to a Raspberry Pi and [open the page from your own computer](#patchbay-editor).
 
 Tested with the real device: loading the firmware, all port names, reading and writing programs, the check afterwards, the lamps, and following Mode, Format and the program chosen with Reset. Programs stay in the device without power. Of Live: passing on from one input to one output, and both filters. Live from the page, or with more cables at once, is only tested with simulated MIDI.
 
@@ -79,7 +79,7 @@ The page reads the eight programs from the device by itself: when it opens and e
 The lamps show signal while the page is open, and the connectors in the drawing turn yellow with them:
 
 - **In** lights when something comes in, not counting clock and active sensing.
-- **Out** lights when any program on this computer sends something to that output, clock included. Linux counts this itself; on other systems these lamps stay dark.
+- **Out** lights when any program on this computer sends something to that output, clock included. Linux counts this itself. On a Mac only this editor can send to it, so it counts its own.
 
 Without a computer attached, the device does its own routing and nothing can be shown.
 

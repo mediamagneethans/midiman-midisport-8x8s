@@ -3,6 +3,7 @@
 
 Take everything off the MIDISPORT and connect two MIDI cables: from OUT 1 to IN 1, and from OUT 2 to IN 2.
 Stop other programs that use it, and switch Live off on the page. Then: python3 livetest.py
+On a Mac: mac/test.sh midi, which stops the editor itself.
 
 It sends clock and notes to OUT 1. They come in at IN 1, Live passes them on to OUT 2, and they come in at IN 2.
 The time between the two is what Live adds, the MIDI cable and USB included. Nothing is written to the device.
@@ -11,7 +12,7 @@ import tempfile
 import time
 from pathlib import Path
 
-from patchbay import Live, Midi, Patchbay, no_live
+from patchbay import Live, Patchbay, leave, no_live, system_midi
 
 SECONDS, BPM = 15, 150
 
@@ -45,7 +46,7 @@ def run(midi, live, plan, seconds):
 
 
 def main():
-    midi = Midi()
+    midi = system_midi()
     if not midi.present():
         raise SystemExit('No MIDISPORT found, or two of them')
     with tempfile.TemporaryDirectory() as folder:
@@ -83,4 +84,8 @@ def main():
 
 
 if __name__ == '__main__':
-    main()
+    try:
+        main()
+    except SystemExit as problem:
+        print(problem)
+    leave()

@@ -1,19 +1,30 @@
-# Trial on a Mac
+# On a Mac
 
-Checks whether a Mac can use the MIDISPORT 8x8/s without a driver: this program talks to it over USB itself. It is a trial, not yet the patchbay editor for the Mac, and it does not give other programs MIDI ports.
+The patchbay editor as an app, without a driver: it talks to the MIDISPORT 8x8/s over USB itself. The device runs firmware of its own as soon as it is on, so nothing is loaded into it.
 
-**It does not work yet.** With a real device (revision 0110, macOS 26.7.3, Apple silicon) the Mac found it and took the firmware, but the device did not come back afterwards. The cause is not known.
+**A first version.** With a real device (revision 0110, macOS 26.7.3, Apple silicon) only this was tried: reading the settings and the eight programs, and receiving MIDI. Writing, sending and Live are tested with a simulated device only. Try them with the tests below first.
 
-What macOS wrote about USB shows that the device does connect again after the newer firmware starts, but then gives no answer. Why is not known. It also turned out that the device already offers its MIDI endpoints when it is switched on, before anything is loaded. So the trial now first asks the device as it is. Only when it gives no answer does it start the newer firmware, without letting go of USB. That takes a few changed bytes in the memory of the device; switching it off undoes that. This way is not tried with a real device yet. When it stops, the trial shows what macOS wrote and keeps it in `midisport-trial/usb-log.txt`.
+## Install
 
-1. Connect the MIDISPORT to the Mac with USB, set Mode to USB, and switch it off and on.
-2. Run `mac/trial.sh`. It reads the settings and the eight programs, and shows for 20 seconds what comes in.
-3. Optional, with a MIDI cable from OUT 1 to IN 1: `mac/trial.sh --loop` sends 200 notes and times them.
+1. Connect the MIDISPORT to the Mac with USB, switch it on and set Mode to USB.
+2. Get this folder and run `mac/install.sh`. It needs Python 3.9 or newer, which comes with Apple's command line tools (`xcode-select --install`), and internet.
+3. Open **MIDISPORT 8x8s** in the folder Applications of your home folder, or with Spotlight. The page opens in your browser. No Terminal needed from now on.
 
-It needs Python 3.9 or newer, which comes with Apple's command line tools, and internet the first time. It asks for no password and changes no setting of the Mac. The firmware goes into the memory of the device, which forgets it when switched off; the programs in the device are only read.
+It asks for no password and changes no setting of the Mac. The program stops by itself about five minutes after you close the page, unless Live is on. Run `mac/install.sh` again to update; `mac/install.sh --remove` removes everything except your names and connections in `~/.config/midisport-8x8s`.
 
-Everything it downloads is in the folder `midisport-trial` in your home folder. Remove it with `mac/trial.sh --remove`.
+## Test writing and sending
 
-## Why not the open source driver
+- `mac/test.sh write` keeps a copy of all eight programs, writes program 8 unchanged, then with one cable different, and puts it back. After each step it reads all eight again.
+- `mac/test.sh midi` sends clock and notes and measures Live. Take everything off the MIDISPORT and connect two MIDI cables: OUT 1 to IN 1, and OUT 2 to IN 2.
 
-[midisport-macos](https://github.com/leighsmith/midisport-macos) lists the 8x8/s, but going by its code (November 2026) it does not fit revisions 0110 and 0121. Those show USB product 1031 while they wait for firmware and 1033 when it is loaded. The driver takes 1031 as ready, has no firmware for the 8x8/s and does not know 1033. We did not try it.
+Both stop the editor first. Open the app again afterwards.
+
+## What it does not do
+
+Other programs, such as Ableton Live, do not see the MIDISPORT: this editor gives them no MIDI ports, and only one program can use the device at a time.
+
+## Why without a driver and without newer firmware
+
+On Linux the device gets newer firmware and connects again as USB product 1033. On the Mac where we tried this, it connected again but then gave no answer; we do not know why. The firmware that it has of its own did answer.
+
+There is an open source driver, [midisport-macos](https://github.com/leighsmith/midisport-macos), that lists the 8x8/s and would give all programs MIDI ports. It expects product 1031, which is what the device shows without newer firmware, so it may work. We did not try it: people report that it hangs or crashes some music programs on recent versions of macOS.

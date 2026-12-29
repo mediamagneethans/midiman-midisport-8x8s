@@ -17,6 +17,7 @@ import json
 import os
 import queue
 import re
+import signal
 import socket
 import sys
 import threading
@@ -215,6 +216,23 @@ class Midi:
             time.sleep(.05)
         for port in (*ins.values(), *outs.values()):
             self.close(port)
+
+
+def system_midi(control=None):
+    """The way to the device on this computer, or the reason why there is none."""
+    if sys.platform == 'darwin':
+        try:
+            import libusb_package  # noqa: F401
+            import usb.core  # noqa: F401
+        except ImportError:
+            raise SystemExit('The USB library is missing. Install with mac/install.sh') from None
+        from usbmidi import UsbMidi
+        return UsbMidi()
+    try:
+        import rtmidi  # noqa: F401
+    except ImportError:
+        raise SystemExit('python-rtmidi is missing. Debian and Raspberry Pi OS: sudo apt install python3-rtmidi') from None
+    return Midi(control)
 
 
 def sent_bytes(cards=CARDS):
@@ -743,6 +761,21 @@ def handler(patchbay, lamps, live=None):
     return Handler
 
 
+def leave():
+    """On a Mac the USB library still waits for MIDI, and could hold up a normal end of the program."""
+    if sys.platform == 'darwin':
+        sys.stdout.flush()
+        os._exit(0)
+
+
+def close_when_idle(server, lamps, live, minutes=5, every=15, sleep=time.sleep):
+    """Ends the program when no page has asked for anything for a while and Live is off."""
+    begin = lamps.now()
+    while live and live.on or lamps.now() - (lamps.watched or begin) < minutes * 60:
+        sleep(every)
+    server.shutdown()
+
+
 def main():
     folder = Path(os.environ.get('XDG_CONFIG_HOME') or Path.home() / '.config') / 'midisport-8x8s'
     parser = argparse.ArgumentParser(description='Patchbay editor for the MIDISPORT 8x8/s, as a page in your browser.')
@@ -753,20 +786,18 @@ def main():
     parser.add_argument('--file', type=Path, default=folder / 'patchbay.json', help='where the programs and names are kept')
     parser.add_argument('--no-live', action='store_true',
                         help='leave out Live, for a computer where another program already passes MIDI on')
+    parser.add_argument('--until-closed', action='store_true',
+                        help='stop some minutes after the page is closed, unless Live is on')
     parser.add_argument('--ports', action='store_true', help='show the MIDI inputs of this computer and stop')
     args = parser.parse_args()
-    try:
-        import rtmidi  # noqa: F401
-    except ImportError:
-        raise SystemExit('python-rtmidi is missing. Debian and Raspberry Pi OS: sudo apt install python3-rtmidi')
-    midi = Midi(args.control)
+    midi = system_midi(args.control)
     if args.ports:
         print('\n'.join(midi.names()) or 'No MIDI inputs')
-        return
+        return leave()
     patchbay = Patchbay(midi, args.file)
     live = None if args.no_live else Live(midi, patchbay)
     # Asking for the settings opens ports each time, which could hold up the clock.
-    lamps = Lamps(midi, look=lambda: patchbay.settings if live and live.on else patchbay.look(), live=live)
+    lamps = Lamps(midi, sent=getattr(midi, 'sent', sent_bytes), look=lambda: patchbay.settings if live and live.on else patchbay.look(), live=live)
     try:
         server = ThreadingHTTPServer((args.listen, args.port), handler(patchbay, lamps, live))
     except OSError as exc:
@@ -778,7 +809,10 @@ def main():
     thread.start()
     if live:
         live.start()
+    if args.until_closed:
+        threading.Thread(target=close_when_idle, args=(server, lamps, live), daemon=True).start()
     print(f'Open http://{"localhost" if args.listen == "127.0.0.1" else socket.gethostname() + ".local"}:{args.port}/   (Ctrl+C stops)', flush=True)
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit())   # Also then end the notes that are on.
     try:
         server.serve_forever()
     except KeyboardInterrupt:
@@ -789,6 +823,7 @@ def main():
         thread.join(3)
         if live:
             live.stop()
+        leave()
 
 
 if __name__ == '__main__':
