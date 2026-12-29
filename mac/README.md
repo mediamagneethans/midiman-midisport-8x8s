@@ -1,23 +1,37 @@
 # On a Mac
 
-The patchbay editor as an app, without a driver: it talks to the MIDISPORT 8x8/s over USB itself. The device runs firmware of its own as soon as it is on, so nothing is loaded into it.
+The patchbay editor as an app with a window of its own. No browser, no driver, and Python is inside: it talks to the MIDISPORT 8x8/s over USB itself. The device runs firmware of its own as soon as it is on, so nothing is loaded into it.
 
-**A first version.** With a real device (revision 0110, macOS 26.7.3, Apple silicon) only this was tried: reading the settings and the eight programs, and receiving MIDI. Writing, sending and Live are tested with a simulated device only. Try them with the tests below first.
+**A first version.** With a real device (revision 0110, macOS 26.7.3, Apple silicon) this was tried: reading the settings and the eight programs, receiving MIDI, and an earlier version of the app that showed its page in the browser. Writing, sending and Live are tested with a simulated device only. Try them with the tests below first.
 
 ## Install
 
-1. Connect the MIDISPORT to the Mac with USB, switch it on and set Mode to USB.
-2. Get this folder and run `mac/install.sh`. It needs Python 3.9 or newer, which comes with Apple's command line tools (`xcode-select --install`), and internet.
-3. Open **MIDISPORT 8x8s** in the folder Applications of your home folder, or with Spotlight. The page opens in your browser. No Terminal needed from now on.
+There is no download yet. The app is built on your own Mac, which takes a minute or two and needs Python 3.9 to 3.14 (Apple's command line tools have one: `xcode-select --install`) and internet:
 
-It asks for no password and changes no setting of the Mac. The program stops by itself about five minutes after you close the page, unless Live is on. Run `mac/install.sh` again to update; `mac/install.sh --remove` removes everything except your names and connections in `~/.config/midisport-8x8s`.
+```
+git clone https://github.com/mediamagneethans/midiman-midisport-8x8s
+cd midiman-midisport-8x8s
+mac/install.sh
+```
+
+Then connect the MIDISPORT with USB, switch it on, set Mode to USB, and open **MIDISPORT 8x8s** in the folder Applications of your home folder, or with Spotlight.
+
+It asks for no password and changes no setting of the Mac. Run `mac/install.sh` again to update; `mac/install.sh --remove` removes everything except your names and connections in `~/.config/midisport-8x8s`.
+
+Closing the window ends the app, unless **Live** is on: then it goes on without a window, and a click on it in the Dock brings the window back. Quit (⌘Q) always stops it, and ends the notes that are on. While Live is on, the Mac does not go to sleep by itself.
 
 ## Test writing and sending
 
 - `mac/test.sh write` keeps a copy of all eight programs, writes program 8 unchanged, then with one cable different, and puts it back. After each step it reads all eight again.
 - `mac/test.sh midi` sends clock and notes and measures Live. Take everything off the MIDISPORT and connect two MIDI cables: OUT 1 to IN 1, and OUT 2 to IN 2.
 
-Both stop the editor first. Open the app again afterwards.
+Both quit the app first. Open it again afterwards.
+
+## Building it for others
+
+GitHub builds the app for Apple silicon and Intel with every change (`.github/workflows/mac.yml`), and opens it there without a device. `mac/build.sh FOLDER` does the same on your own Mac.
+
+The app is not signed with a paid Apple account. Someone who downloads it gets a warning that Apple could not check it, and has to allow it once under System Settings, Privacy & Security, Open Anyway. To avoid that it must be signed with a Developer ID and checked by Apple (notarized), which needs a membership of the Apple Developer Program.
 
 ## What it does not do
 

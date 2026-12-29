@@ -145,11 +145,11 @@ class PatchbayApp(AppKit.NSObject):
             elif 'load' in asked:
                 panel = AppKit.NSOpenPanel.openPanel()
                 if panel.runModal() == AppKit.NSModalResponseOK:
-                    self.give(Path(panel.URL().path()).read_text(encoding='utf-8', errors='replace'))
+                    self.give_(Path(panel.URL().path()).read_text(encoding='utf-8', errors='replace'))
         except OSError as error:
             tell('That file did not work', str(error))
 
-    def give(self, text):
+    def give_(self, text):
         self.view.evaluateJavaScript_completionHandler_(f'load({json.dumps(text)});null', None)
 
 
