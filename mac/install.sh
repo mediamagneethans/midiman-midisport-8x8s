@@ -1,11 +1,11 @@
 #!/bin/bash
-# Puts the patchbay editor on this Mac as an app. No driver, no password, no setting of the Mac is changed.
-# Run it again to update. Undo: mac/install.sh --remove
+# Builds the app on this Mac and puts it in the folder Applications of your home folder.
+# No driver, no password, no setting of the Mac is changed. Run it again to update. Undo: mac/install.sh --remove
 set -u
 HERE=$(cd "$(dirname "$0")/.." && pwd)
-PLACE="$HOME/Library/Application Support/midisport-8x8s"
 APP="$HOME/Applications/MIDISPORT 8x8s.app"
-TRIAL=$HOME/midisport-trial
+PROGRAM="$APP/Contents/MacOS/MIDISPORT 8x8s"
+OLD="$HOME/Library/Application Support/midisport-8x8s"   # The first version, which used the browser.
 stop() { echo "STOPPED: $1"; exit 1; }
 
 [ "$(uname)" = Darwin ] || stop "this is for a Mac. On Linux: ./install.sh"
@@ -13,35 +13,29 @@ stop() { echo "STOPPED: $1"; exit 1; }
 
 # A running editor holds the device. It ends its notes before it stops.
 halt() {
-  pkill -f "$PLACE/patchbay.py" || return 0
-  for _ in $(seq 24); do pgrep -f "$PLACE/patchbay.py" >/dev/null || return 0; sleep .25; done
-  stop "the editor does not stop. Restart the Mac and try again"
+  for running in "$PROGRAM" "$OLD/patchbay.py"; do
+    pkill -f "$running" || continue
+    for _ in $(seq 32); do pgrep -f "$running" >/dev/null || continue 2; sleep .25; done
+    stop "the running editor does not stop. Quit it and try again"
+  done
 }
-
-# Only folders that this program made itself.
-ours() { [ ! -e "$1" ] || [ -e "$1/.midisport-$2" ] || stop "$1 was not made by this program"; }
-ours "$PLACE" app; ours "$TRIAL" trial
-[ ! -e "$APP" ] || [ -e "$PLACE" ] || stop "$APP was not made by this program"
+[ ! -e "$OLD" ] || [ -e "$OLD/.midisport-app" ] || stop "$OLD was not made by this program"
+[ ! -e "$APP" ] || [ -e "$PROGRAM" ] || [ -e "$OLD" ] || stop "$APP was not made by this program"
 
 if [ "${1:-}" = --remove ]; then
   halt
-  rm -rf "$PLACE" "$APP" "$TRIAL"
+  rm -rf "$APP" "$OLD"
   echo "REMOVED. Your names and connections are still in ~/.config/midisport-8x8s"
   exit
 fi
 
 echo "macOS $(sw_vers -productVersion), $(uname -m)"
 xcode-select -p >/dev/null 2>&1 || command -v python3 | grep -qv '^/usr/bin/' || stop "Python is missing. Run: xcode-select --install"
-python3 -c 'import sys; sys.exit(sys.version_info < (3, 9))' || stop "Python 3.9 or newer is needed"
+python3 -c 'import sys; sys.exit(not (3, 9) <= sys.version_info < (3, 15))' || stop "Python 3.9 to 3.14 is needed"
+BUILD=$(mktemp -d) || stop "no room for building"
+trap 'rm -rf "$BUILD"' EXIT
+echo "Building the app. This takes a minute or two."
+"$HERE/mac/build.sh" "$BUILD" || stop "the app could not be built. Nothing was changed"
 halt
-mkdir -p "$PLACE" "$HOME/Applications" && touch "$PLACE/.midisport-app" || stop "could not make $PLACE"
-rm -rf "$PLACE/logo"
-cp -R "$HERE/patchbay.py" "$HERE/usbmidi.py" "$HERE/patchbay.html" "$HERE/livetest.py" "$HERE/logo" \
-  "$HERE/mac/writetest.py" "$HERE/mac/start.sh" "$PLACE/" || stop "the program could not be copied"
-"$PLACE/python/bin/python3" -c '' 2>/dev/null || { rm -rf "$PLACE/python"; python3 -m venv "$PLACE/python"; } || stop "Python could not make its own folder"
-"$PLACE/python/bin/python3" -m pip install -q --no-cache-dir --disable-pip-version-check --only-binary :all: --require-hashes -r "$HERE/mac/requirements.txt" ||
-  stop "the USB library could not be installed"
-rm -rf "$APP"
-osacompile -o "$APP" -e "do shell script quoted form of \"$PLACE/start.sh\"" || stop "the app could not be made"
-rm -rf "$TRIAL"   # Of the trial that came before this.
+mkdir -p "$HOME/Applications" && rm -rf "$APP" "$OLD" && mv "$BUILD/MIDISPORT 8x8s.app" "$APP" || stop "the app could not be put in place"
 echo "DONE. Open MIDISPORT 8x8s in the folder Applications of your home folder, or with Spotlight"

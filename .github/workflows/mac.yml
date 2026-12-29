@@ -1,0 +1,49 @@
+# Builds the Mac app on real Macs of GitHub, tries it there without a device, and keeps it for downloading.
+name: Mac app
+on:
+  push:
+    paths: ['mac/**', 'patchbay.*', 'usbmidi.py', 'livetest.py', 'test_*.py', 'logo/**', '.github/workflows/mac.yml']
+permissions:
+  contents: read
+jobs:
+  app:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {on: macos-15, name: apple-silicon}
+          - {on: macos-15-intel, name: intel}
+    runs-on: ${{ matrix.on }}
+    timeout-minutes: 20
+    env:
+      PROGRAM: MIDISPORT 8x8s.app/Contents/MacOS/MIDISPORT 8x8s
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.13'}
+      - run: python3 -m unittest
+      - run: mac/build.sh build
+      - name: Open the app, with no other Python near
+        run: |
+          mkdir try && cp -R "build/MIDISPORT 8x8s.app" try/
+          mv build/python build/python-away
+          env -i HOME="$HOME" PATH=/usr/bin:/bin "try/$PROGRAM" --check
+          codesign --verify --deep --strict "try/MIDISPORT 8x8s.app"
+          mv build/python-away build/python
+      - name: The window, with a simulated device
+        run: build/python/bin/python3 mac/windowtest.py shots
+      - run: ditto -c -k --keepParent "try/MIDISPORT 8x8s.app" "MIDISPORT-8x8s-${{ matrix.name }}.zip"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MIDISPORT-8x8s-${{ matrix.name }}
+          path: |
+            MIDISPORT-8x8s-*.zip
+            shots
+      - name: Installing as a user, with the Python of Apple
+        run: |
+          export PATH=/usr/bin:/bin:/usr/sbin:/sbin
+          python3 --version
+          mac/install.sh
+          "$HOME/Applications/$PROGRAM" --check
+          mac/install.sh --remove
+          test ! -e "$HOME/Applications/MIDISPORT 8x8s.app"

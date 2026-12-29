@@ -768,61 +768,66 @@ def leave():
         os._exit(0)
 
 
-def close_when_idle(server, lamps, live, minutes=5, every=15, sleep=time.sleep):
-    """Ends the program when no page has asked for anything for a while and Live is off."""
-    begin = lamps.now()
-    while live and live.on or lamps.now() - (lamps.watched or begin) < minutes * 60:
-        sleep(every)
-    server.shutdown()
+FILE = Path(os.environ.get('XDG_CONFIG_HOME') or Path.home() / '.config') / 'midisport-8x8s' / 'patchbay.json'
+
+
+class Editor:
+    """Everything together: the device, what is kept, the lamps, Live and the page."""
+
+    def __init__(self, midi, file=FILE, address='127.0.0.1', port=0, live=True):
+        self.patchbay = patchbay = Patchbay(midi, file)
+        self.live = live = Live(midi, patchbay) if live else None
+        # Asking for the settings opens ports each time, which could hold up the clock.
+        self.lamps = Lamps(midi, sent=getattr(midi, 'sent', sent_bytes), live=live,
+                           look=lambda: patchbay.settings if live and live.on else patchbay.look())
+        self.server = ThreadingHTTPServer((address, port), handler(patchbay, self.lamps, live))
+        self.port = self.server.server_address[1]
+        self.stopping, self.thread = threading.Event(), None
+
+    def start(self):
+        self.thread = threading.Thread(target=self.lamps.run, args=(self.stopping,), daemon=True)
+        self.thread.start()
+        if self.live:
+            self.live.start()
+
+    def stop(self):
+        self.stopping.set()
+        self.lamps.wake.set()
+        self.thread.join(3)
+        if self.live:
+            self.live.stop()
 
 
 def main():
-    folder = Path(os.environ.get('XDG_CONFIG_HOME') or Path.home() / '.config') / 'midisport-8x8s'
     parser = argparse.ArgumentParser(description='Patchbay editor for the MIDISPORT 8x8/s, as a page in your browser.')
     parser.add_argument('--port', type=int, default=8808)
     parser.add_argument('--listen', default='127.0.0.1', metavar='ADDRESS',
                         help='0.0.0.0 makes the page available to everyone on your network; there is no password')
     parser.add_argument('--control', metavar='NAME', help='part of the name of the control port, if it is not found by itself')
-    parser.add_argument('--file', type=Path, default=folder / 'patchbay.json', help='where the programs and names are kept')
+    parser.add_argument('--file', type=Path, default=FILE, help='where the programs and names are kept')
     parser.add_argument('--no-live', action='store_true',
                         help='leave out Live, for a computer where another program already passes MIDI on')
-    parser.add_argument('--until-closed', action='store_true',
-                        help='stop some minutes after the page is closed, unless Live is on')
     parser.add_argument('--ports', action='store_true', help='show the MIDI inputs of this computer and stop')
     args = parser.parse_args()
     midi = system_midi(args.control)
     if args.ports:
         print('\n'.join(midi.names()) or 'No MIDI inputs')
         return leave()
-    patchbay = Patchbay(midi, args.file)
-    live = None if args.no_live else Live(midi, patchbay)
-    # Asking for the settings opens ports each time, which could hold up the clock.
-    lamps = Lamps(midi, sent=getattr(midi, 'sent', sent_bytes), look=lambda: patchbay.settings if live and live.on else patchbay.look(), live=live)
     try:
-        server = ThreadingHTTPServer((args.listen, args.port), handler(patchbay, lamps, live))
+        editor = Editor(midi, args.file, args.listen, args.port, not args.no_live)
     except OSError as exc:
         if exc.errno != errno.EADDRINUSE:
             raise
         raise SystemExit(f'Port {args.port} is in use. The editor probably runs already: open http://localhost:{args.port}/')
-    stop = threading.Event()
-    thread = threading.Thread(target=lamps.run, args=(stop,), daemon=True)
-    thread.start()
-    if live:
-        live.start()
-    if args.until_closed:
-        threading.Thread(target=close_when_idle, args=(server, lamps, live), daemon=True).start()
+    editor.start()
     print(f'Open http://{"localhost" if args.listen == "127.0.0.1" else socket.gethostname() + ".local"}:{args.port}/   (Ctrl+C stops)', flush=True)
     signal.signal(signal.SIGTERM, lambda *_: sys.exit())   # Also then end the notes that are on.
     try:
-        server.serve_forever()
+        editor.server.serve_forever()
     except KeyboardInterrupt:
         pass
     finally:
-        stop.set()
-        lamps.wake.set()
-        thread.join(3)
-        if live:
-            live.stop()
+        editor.stop()
         leave()
 
 

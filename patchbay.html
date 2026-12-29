@@ -165,10 +165,12 @@ async function post(path,body={}){sending=true;note='';show();
   try{const r=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}),d=await r.json().catch(()=>({}));if(!r.ok)throw Error(d.error||'Refused');await refresh();return true}
   catch(e){note=e.message;return false}finally{sending=false;show()}}
 $('write').onclick=()=>post('write',{number:program(),routes:drafts[program()]});
-$('save').onclick=()=>{const data={programs:state.routes.map((r,i)=>drafts[i+1]||r),names:state.names,...(state.live&&{live:{routes:state.live.routes,clock:state.live.clock,start:state.live.start}})},url=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'})),a=el('a');a.href=url;a.download='midisport-configuration.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),10000)};
-$('load').onclick=()=>$('file').click();
-$('file').onchange=async()=>{const file=$('file').files[0];$('file').value='';if(!file)return;
-  let data;try{data=JSON.parse(await file.text())}catch(e){}
+const app=window.webkit?.messageHandlers?.patchbay;  // In the Mac app, that saves and opens files itself.
+$('save').onclick=()=>{const data={programs:state.routes.map((r,i)=>drafts[i+1]||r),names:state.names,...(state.live&&{live:{routes:state.live.routes,clock:state.live.clock,start:state.live.start}})},text=JSON.stringify(data,null,2);if(app)return app.postMessage({save:text});const url=URL.createObjectURL(new Blob([text],{type:'application/json'})),a=el('a');a.href=url;a.download='midisport-configuration.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),10000)};
+$('load').onclick=()=>app?app.postMessage({load:true}):$('file').click();
+$('file').onchange=async()=>{const file=$('file').files[0];$('file').value='';if(file)load(await file.text())};
+async function load(text){
+  let data;try{data=JSON.parse(text)}catch(e){}
   if(!Array.isArray(data?.programs)||data.programs.length!==8||!data.programs.every(valid)){note='This is not a configuration file';return show()}
   if(data.names&&!await post('names',data.names))return;
   if(data.live&&state.live&&!await setLive({routes:data.live.routes,clock:data.live.clock,start:data.live.start}))return;

@@ -1,11 +1,13 @@
 """python3 -m unittest: a simulated MIDISPORT on USB. No Mac, no device and no USB library needed."""
 import io
+import json
 import queue
 import sys
 import tempfile
 import threading
 import time
 import unittest
+import urllib.request
 from contextlib import redirect_stdout
 from pathlib import Path
 from types import SimpleNamespace
@@ -13,7 +15,7 @@ from unittest.mock import patch
 
 import patchbay
 import usbmidi
-from patchbay import HEAD, Live, Patchbay, close_when_idle, encode, no_live
+from patchbay import HEAD, Live, Patchbay, encode, no_live
 from usbmidi import Parser, UsbMidi, pack, unpack
 
 sys.path.insert(0, str(Path(__file__).with_name('mac')))
@@ -167,21 +169,21 @@ class UsbTests(unittest.TestCase):
         self.assertIn('NOT OK', text)
         self.assertEqual(self.device.programs, before)
 
-    def test_ends_when_the_page_is_closed(self):
-        for on, ends in ((False, True), (True, False)):
-            clock, ended, live = [0.0], threading.Event(), SimpleNamespace(on=on)
+    def test_the_whole_editor(self):
+        editor = patchbay.Editor(self.midi, self.path)
+        threading.Thread(target=editor.server.serve_forever, daemon=True).start()
+        editor.start()
+        ask = urllib.request.build_opener(urllib.request.ProxyHandler({})).open
 
-            def sleep(seconds):
-                clock[0] += seconds
-                if clock[0] > 900:
-                    raise StopIteration
-            lamps = SimpleNamespace(now=lambda: clock[0], watched=100)
-            try:
-                close_when_idle(SimpleNamespace(shutdown=ended.set), lamps, live, sleep=sleep)
-            except StopIteration:
-                pass
-            self.assertEqual(ended.is_set(), ends)
-            self.assertGreaterEqual(clock[0], 400)
+        def state():
+            with ask(f'http://127.0.0.1:{editor.port}/state') as answer:
+                return json.load(answer)
+        until(lambda: state()['present'] and state()['settings'])
+        self.assertEqual(state()['settings'], dict(format='25', program=7))
+        self.assertEqual(state()['lit_out'], [False] * 8)
+        editor.stop()
+        editor.server.shutdown()
+        editor.server.server_close()
 
 
 if __name__ == '__main__':
