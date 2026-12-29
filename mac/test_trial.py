@@ -75,7 +75,7 @@ class TrialTest(unittest.TestCase):
     def go(self, device, **options):
         with TemporaryDirectory() as folder:
             Path(folder, 'MidiSportLoader.ihx').write_text(hexfile((0, b'\x02\x01'), (0x1700, b'\x09')))
-            Path(folder, 'MidiSport8x8-2.21.ihx').write_text(hexfile((0, b'\x02\x07')))
+            Path(folder, 'MidiSport8x8-2.21.ihx').write_text(hexfile((0, b'\x02\x07'), (0x26C, b'\xe4\x90'), (0x26E, b'\x7f\xd6\xe0')))
             out = io.StringIO()
             with redirect_stdout(out):
                 trial.run(lambda product: device if device and device.product == product else None, Late, folder,
@@ -87,6 +87,7 @@ class TrialTest(unittest.TestCase):
         device = Device()
         text = self.go(device)
         self.assertEqual([memory[1] for memory in device.started], [1, 7])
+        self.assertEqual(bytes(device.started[1][a] for a in range(0x26C, 0x271)).hex(), 'e40201fde0')
         self.assertIn('Format 25, program 5', text)
         self.assertIn('8 of 8 programs', text)
         self.assertIn('200 of 200', text)
@@ -106,12 +107,23 @@ class TrialTest(unittest.TestCase):
             trial.wait_for_return(lambda: next(views), lambda _: None, lambda: next(clock))
         self.assertIn('sees: 1031 revision 0110', out.getvalue())
         self.assertEqual(out.getvalue().count('no MIDISPORT'), 1)
+        self.assertEqual(out.getvalue().count('Unplug'), 1)
+
+    def test_refuses_another_firmware(self):
+        with self.assertRaises(trial.Stop):
+            trial.patient([(0x26D, b'\x90\x7f\xd7')])
+
+    def test_log_shows_every_kind_once(self):
+        lines = [f'2026-12-29 10:50:0{n}.123 Df kernel[0:{n}a] port {n} failed 0xe00{n}' for n in range(3)] + ['other']
+        self.assertEqual(len(trial.summary(lines)), 2, trial.summary(lines))
+        self.assertIn('(x3)', trial.summary(lines)[0])
+        self.assertEqual(len(trial.summary([chr(97 + n) for n in range(9)], most=4)), 5)
 
     def test_starts_again_when_the_library_misses_it(self):
         device, again = Device(), []
         with TemporaryDirectory() as folder, redirect_stdout(io.StringIO()), self.assertRaises(trial.Stop):
             for name in ('MidiSportLoader.ihx', 'MidiSport8x8-2.21.ihx'):
-                Path(folder, name).write_text(hexfile((0, b'\x02')))
+                Path(folder, name).write_text(hexfile((0, b'\x02'), (0x26D, b'\x90\x7f\xd6')))
             trial.run(lambda product: device if product == 0x1031 == device.product else None, Late, folder,
                       sleep=lambda _: None, look=lambda: [(device.product, 0, '')], afresh=lambda: again.append(1))
         self.assertEqual(again, [1])

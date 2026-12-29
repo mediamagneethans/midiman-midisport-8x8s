@@ -8,6 +8,7 @@ the eight programs, and shows what comes in at the MIDI inputs. Writes nothing t
 """
 import os
 import plistlib
+import re
 import statistics
 import subprocess
 import sys
@@ -22,11 +23,21 @@ FIRMWARE = {0x0110: 'MidiSport8x8-2.10.ihx', 0x0121: 'MidiSport8x8-2.21.ihx'}
 CPUCS, INTERNAL_END = 0x7F92, 0x1B40   # EZ-USB: the reset register, and the end of its own memory.
 CONTROL = 8                            # The ninth cable, after MIDI 1-8.
 LISTEN = 20
-RETURN = 60                            # Seconds for the device to come back, also when macOS first asks you something.
+RETURN = 75                            # Seconds for the device to come back, also when macOS first asks you something.
+REPLUG = 25                            # After this many seconds, ask to unplug the USB cable and plug it in again.
+# After its firmware starts, the device connects and waits a few seconds for the computer. Without a word it lets go
+# and connects again, over and over. A Mac that first asks whether an accessory may connect says nothing until you
+# answer. So here it keeps waiting: at 026D, where it lets go, it jumps back to 01FD, where the waiting starts.
+# Only in the memory of the device, until it is switched off.
+PATIENT = (0x026D, bytes.fromhex('907fd6'), bytes.fromhex('0201fd'))
 
 
 class Stop(Exception):
     pass
+
+
+class Away(Stop):
+    """The device stays away after loading its firmware."""
 
 
 # The firmware, in the same steps as fxload -s MidiSportLoader.ihx -I MidiSport8x8-....ihx on Linux.
@@ -47,6 +58,16 @@ def parse(text):
             raise Stop('the firmware file is not for this device')
         parts.append((address, raw[4:-1]))
     raise Stop('the firmware file is not complete')
+
+
+def patient(parts):
+    """The firmware with PATIENT in it. Refuses a firmware that has something else there."""
+    memory = {address + i: byte for address, data in parts for i, byte in enumerate(data)}
+    start, old, new = PATIENT
+    if bytes(memory.get(start + i, 0) for i in range(len(old))) != old:
+        raise Stop('the firmware file is not the one that was expected')
+    return [(address, bytes(new[address + i - start] if 0 <= address + i - start < len(new) else byte
+                            for i, byte in enumerate(data))) for address, data in parts]
 
 
 def load(device, files):
@@ -84,9 +105,9 @@ def on_usb():
 
 def wait_for_return(look, sleep, now=time.monotonic):
     """Follow what macOS sees until the device is back with its firmware. Prints every change."""
-    start, before = now(), None
+    start, before, asked = now(), None, False
     print(f'Waiting up to {RETURN} seconds for the device to come back.')
-    print('  If macOS asks whether this accessory may connect, that is the MIDISPORT with its new name.', flush=True)
+    print('  If macOS asks whether an accessory may connect: that is the MIDISPORT.', flush=True)
     while now() - start < RETURN:
         seen = look()
         if seen != before:
@@ -95,8 +116,42 @@ def wait_for_return(look, sleep, now=time.monotonic):
             before = seen
         if any(product == READY for product, _, _ in seen):
             return
-        sleep(.25)
-    raise Stop('the device did not come back with its firmware. Switch it off and on')
+        if not asked and now() - start > REPLUG:
+            asked = True
+            print('  >> Unplug the USB cable from the Mac, wait 3 seconds and plug it in again.\n'
+                  '  >> Leave the MIDISPORT switched on.', flush=True)
+        sleep(.1)
+    raise Away('the device did not come back with its firmware. Switch it off and on')
+
+
+def usb_log(since, folder):
+    """What macOS itself wrote about USB since then: all of it in a file, and here every kind of line once."""
+    print('\nLooking up what macOS wrote about USB. This can take a minute.', flush=True)
+    wanted = ('(processID == 0 AND (eventMessage CONTAINS[c] "usb" OR senderImagePath CONTAINS[c] "usb")) '
+              'OR process CONTAINS[c] "usb" OR process CONTAINS[c] "accessory"')
+    try:
+        result = subprocess.run(['/usr/bin/log', 'show', '--info', '--style', 'compact', '--start', since, '--predicate', wanted],
+                                capture_output=True, text=True, errors='replace', timeout=120)
+    except (OSError, subprocess.TimeoutExpired) as error:
+        print(f'  not available: {error}')
+        return
+    lines = result.stdout.splitlines()
+    (Path(folder).parent / 'usb-log.txt').write_text(result.stdout + result.stderr)
+    for line in summary(lines) or [f'  nothing. {result.stderr.strip()[:300]}']:
+        print(line)
+
+
+def summary(lines, most=60):
+    """Lines that differ only in their numbers are one line, with how often."""
+    kinds = {}
+    for line in lines:
+        text = re.sub(r'^\S+ (\S+) +\S+ +', r'\1 ', line)
+        kind = re.sub(r'0x[0-9a-f]+|\d+', '#', text)
+        first, count = kinds.get(kind, (text, 0))
+        kinds[kind] = first, count + 1
+    shown = [f'  {first[:260]}' + (f'   (x{count})' if count > 1 else '') for first, count in kinds.values()]
+    left = len(shown) - most
+    return shown[:most] + ([f'  and {left} other kinds, see usb-log.txt'] if left > 0 else [])
 
 
 # MIDI in packets of four bytes: three of MIDI, then the cable (high half) and how many bytes count.
@@ -203,7 +258,7 @@ def run(find, timeout, folder, with_loop=False, sleep=time.sleep, look=on_usb, r
             raise Stop(f'no firmware is known for revision {revision:04x}')
         else:
             files = [parse((Path(folder) / name).read_text()) for name in ('MidiSportLoader.ihx', FIRMWARE[revision])]
-            load(device, files)
+            load(device, [files[0], patient(files[1])])
             release()                  # Do not hold on to the device under its old name.
             wait_for_return(look, sleep)
             print('OK: the firmware is loaded')
@@ -254,9 +309,21 @@ def main():
             print('  starting again to reach it', flush=True)
             os.execv(sys.executable, [sys.executable, *sys.argv, '--again'])
 
+    since = time.strftime('%Y-%m-%d %H:%M:%S')
+    model = subprocess.run(['/usr/sbin/sysctl', '-n', 'hw.model'], capture_output=True, text=True).stdout.strip()
+    print(f'Mac: {model}')
     try:
         run(find, usb.core.USBTimeoutError, sys.argv[1], '--loop' in sys.argv[2:], release=release, afresh=afresh)
         print('\nREADY: this Mac can use the MIDISPORT without a driver')
+    except Away as error:
+        release()
+        usb_log(since, sys.argv[1])
+        try:
+            answer = input('\nDid macOS show a window about an accessory? What did it say? ')
+            print(f'Window: {answer or "no answer"}')
+        except EOFError:
+            pass
+        sys.exit(f'\nSTOPPED: {error}')
     except Stop as error:
         sys.exit(f'\nSTOPPED: {error}')
     except usb.core.USBError as error:

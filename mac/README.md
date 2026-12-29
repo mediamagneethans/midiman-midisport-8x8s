@@ -2,7 +2,9 @@
 
 Checks whether a Mac can use the MIDISPORT 8x8/s without a driver: this program talks to it over USB itself. It is a trial, not yet the patchbay editor for the Mac, and it does not give other programs MIDI ports.
 
-**Not tested with a real device yet**, only with a simulated one.
+**It does not work yet.** With a real device (revision 0110, macOS 26.7.3, Apple silicon) the Mac found it and took the firmware, but the device did not come back afterwards. The cause is not known.
+
+One suspect: after its firmware starts, the device waits only a few seconds for the computer, then disconnects and tries again. A Mac that first asks whether an accessory may connect could never catch up. So the trial now lets it keep waiting, with three changed bytes in the memory of the device; switching it off undoes that. If it still stays away, the trial shows what macOS wrote about USB and keeps it in `midisport-trial/usb-log.txt`.
 
 1. Connect the MIDISPORT to the Mac with USB, set Mode to USB, and switch it off and on.
 2. Run `mac/trial.sh`. It loads the firmware, reads the settings and the eight programs, and shows for 20 seconds what comes in.
