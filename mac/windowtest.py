@@ -63,7 +63,7 @@ def steps(one):
         saved['names']['inputs'][0] = "Test 'one'"
         main('give:', json.dumps(saved))
         until('a loaded file reaches the page', lambda: editor.patchbay.names['inputs'][0] == "Test 'one'")
-        editor.live.set(dict(patchbay.no_live(), on=True, routes=[[2, 5]] + [[] for _ in range(7)]))
+        editor.live.set(dict(patchbay.no_live(), on=True, clock=[False] * 8, routes=[[2, 5]] + [[] for _ in range(7)]))
         until('Live is ready', lambda: editor.live.ready)
         until('the Mac stays awake for Live', lambda: one.awake)
         main('script:', "[...document.querySelectorAll('button')].find(b=>b.textContent==='Live').click();null")
