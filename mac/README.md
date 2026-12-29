@@ -2,7 +2,7 @@
 
 The patchbay editor as an app with a window of its own. No browser, no driver, and Python is inside: it talks to the MIDISPORT 8x8/s over USB itself. The device runs firmware of its own as soon as it is on, so nothing is loaded into it.
 
-**A first version.** With a real device (revision 0110, macOS 26.7.3, Apple silicon) this was tried: reading the settings and the eight programs, receiving MIDI, and an earlier version of the app that showed its page in the browser. Writing, sending and Live are tested with a simulated device only. Try them with the tests below first.
+**A first version.** With a real device (revision 0110, macOS 26.7.3, Apple silicon) this was tried: reading the settings and the eight programs, writing a program and putting it back, and receiving MIDI. Sending and Live are tested with a simulated device only; `mac/test.sh midi` below tries them on yours.
 
 ## Install
 
@@ -31,7 +31,13 @@ Both quit the app first. Open it again afterwards.
 
 GitHub builds the app for Apple silicon and Intel with every change (`.github/workflows/mac.yml`), and opens it there without a device. `mac/build.sh FOLDER` does the same on your own Mac.
 
-The app is not signed with a paid Apple account. Someone who downloads it gets a warning that Apple could not check it, and has to allow it once under System Settings, Privacy & Security, Open Anyway. To avoid that it must be signed with a Developer ID and checked by Apple (notarized), which needs a membership of the Apple Developer Program.
+### Opening a downloaded app for the first time
+
+This is a free hobby project without a paid Apple developer account, so Apple has not checked the app. If you download it instead of building it yourself, macOS says that it could not verify it. That is true: only go on if you trust this project. You can also read the source and build the app yourself, as above; then there is no warning.
+
+1. Open the app once and choose **Done**, not Move to Trash.
+2. Go to System Settings, **Privacy & Security**, scroll down to Security and choose **Open Anyway** next to MIDISPORT 8x8s.
+3. Confirm with your password. This is needed once per download, and only for this app. Leave the other security settings of your Mac as they are.
 
 ## What it does not do
 

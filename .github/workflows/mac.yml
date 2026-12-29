@@ -2,7 +2,7 @@
 name: Mac app
 on:
   push:
-    paths: ['mac/**', 'patchbay.*', 'usbmidi.py', 'livetest.py', 'test_*.py', 'logo/**', '.github/workflows/mac.yml']
+    paths: ['mac/**', 'patchbay.*', 'usbmidi.py', 'livetest.py', 'test_*.py', 'logo/**', '.github/workflows/mac.yml', '!mac/*.md']
 permissions:
   contents: read
 concurrency:
@@ -35,6 +35,13 @@ jobs:
           mv build/python-away build/python
       - name: The window, with a simulated device
         run: build/python/bin/python3 mac/windowtest.py shots
+      - name: The pictures, small, for reading them from this log
+        if: always()
+        run: |
+          for picture in shots/*.png; do
+            sips -Z 1200 -s format jpeg -s formatOptions 45 "$picture" --out small.jpg >/dev/null
+            echo "PICTURE $(basename "$picture") $(base64 < small.jpg | tr -d '\n')"
+          done
       - run: ditto -c -k --keepParent "try/MIDISPORT 8x8s.app" "MIDISPORT-8x8s-${{ matrix.name }}.zip"
       - uses: actions/upload-artifact@v4
         if: always()

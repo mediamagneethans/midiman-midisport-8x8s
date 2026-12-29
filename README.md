@@ -19,7 +19,7 @@ You need a MIDISPORT 8x8/s and a computer with Linux, or a Mac. Nothing else: no
 | Debian 13 on a Raspberry Pi 4 | Used with a real device. Starting by itself (`autostart.sh`) is not tried there yet |
 | Ubuntu 22.04 and 24.04 | Installing, starting with the computer, the page and removing tested; not with a real device |
 | Raspberry Pi OS and other Linux with systemd and apt | Should work, not tested |
-| macOS | First version, as an app and without a driver: [mac/README.md](mac/README.md). Reading the programs and receiving MIDI worked with a real device (revision 0110, macOS 26.7.3, Apple silicon); writing and sending are not tried there yet |
+| macOS | First version, as an app and without a driver: [mac/README.md](mac/README.md). Reading and writing programs and receiving MIDI worked with a real device (revision 0110, macOS 26.7.3, Apple silicon); sending and Live are not tried there yet |
 | Windows | No. We know of no driver for current versions |
 
 On a Windows computer you can still use it: connect the MIDISPORT to a Raspberry Pi and [open the page from your own computer](#patchbay-editor).
