@@ -19,7 +19,7 @@ You need a MIDISPORT 8x8/s and a computer with Linux. Nothing else: no other sof
 | Debian 13 on a Raspberry Pi 4 | Used with a real device. Starting by itself (`autostart.sh`) is not tried there yet |
 | Ubuntu 22.04 and 24.04 | Installing, starting with the computer, the page and removing tested; not with a real device |
 | Raspberry Pi OS and other Linux with systemd and apt | Should work, not tested |
-| macOS | Not yet. There is a separate [open source driver](https://github.com/leighsmith/midisport-macos) that lists the 8x8/s, but this editor has not been adapted to it |
+| macOS | Not yet. A [trial without a driver](mac/README.md) is ready, not tested with a real device |
 | Windows | No. We know of no driver for current versions |
 
 On a Mac or Windows computer you can still use it: connect the MIDISPORT to a Raspberry Pi and [open the page from your own computer](#patchbay-editor).
