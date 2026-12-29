@@ -161,7 +161,7 @@ function show(){
   usbPart.classList.toggle('on',s.present);
   programs.forEach((b,i)=>{b.setAttribute('aria-pressed',!liveView&&i+1===n);b.classList.toggle('changed',!!drafts[i+1]);b.classList.toggle('used',i+1===now);b.title=i+1===now?'Chosen on the device':''});
   $('live').hidden=!l;$('live').setAttribute('aria-pressed',liveView);$('device').setAttribute('aria-pressed',!liveView);$('live').firstChild.classList.toggle('on',!!l?.on&&l.ready);$('live').title=l?.on?'Live is running':'Live is off';
-  $('about').textContent=liveView?'This computer passes MIDI on, with filters that the device does not have. Leave the computer on; the page may be closed.':'The device passes MIDI on by itself, without a computer. It keeps eight programs of connections; hold Reset to choose one.';
+  $('about').textContent=liveView?'This computer passes MIDI on, with filters that the device does not have. '+(l.clock_elsewhere?'Another program sends clock and Start/stop to the outputs where they are on.':'Leave the computer on; the page may be closed.'):'The device passes MIDI on by itself, without a computer. It keeps eight programs of connections; hold Reset to choose one.';
   $('patch').classList.toggle('live',liveView);$('write').hidden=$('programs').hidden=liveView;$('power').hidden=$('filters').hidden=$('passes').hidden=!liveView;
   if(liveView){$('power').textContent=l.on?'Stop Live':'Start Live';$('power').setAttribute('aria-pressed',l.on);
     $('pickname').textContent='Channels to '+called(s,'outputs',picked);sixteen.forEach((b,i)=>b.setAttribute('aria-pressed',l.channels[picked].includes(i+1)));

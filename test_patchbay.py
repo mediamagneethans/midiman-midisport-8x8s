@@ -380,6 +380,21 @@ class LiveTests(Base):
         self.assertEqual(self.after(dict(one, channels=[only[0], [1], *only[2:]])), [(2, 0xB9, 64, 0), (2, 0x89, 36, 64)])
         self.assertEqual(self.after((1, 0x89, 36, 0), (1, 0x80, 60, 0)), [(1, 0x89, 36, 0), (1, 0x80, 60, 0), (2, 0x80, 60, 0)])
 
+    def test_clock_from_another_program(self):
+        self.live.clock = False
+        self.assertEqual(self.after(plan(n1=[1], n2=[1]), (1, 0xF8), (2, 0xF8), (1, 0xFA), (1, 0xFC), (1, 0xC0, 3)), [(1, 0xC0, 3)])
+        self.assertEqual((self.live.snapshot()['double'], self.live.snapshot()['clock_elsewhere']), ([], True))
+
+    def test_never_round(self):
+        names = patchbay.no_names()
+        names['inputs'][2] = names['outputs'][4] = 'Synth'
+        self.live.patchbay.rename(names)
+        note = (0x90, 60, 9)
+        self.assertEqual(self.after(plan(n1=[5], n3=[7]), (1, *note), (3, *note), (3, *note)), [(5, *note), (7, *note)])  # Its echo stops, once.
+        self.after((1, *note))
+        self.time += 1
+        self.assertEqual(self.after((3, *note)), [(7, *note)])  # Played there.
+
     def test_no_hanging_notes(self):
         self.after(plan(n1=[2, 3], n4=[2]), (1, 0x93, 60, 9), (1, 0x93, 61, 9), (1, 0x83, 61, 0), (1, 0x93, 62, 9), (1, 0x93, 62, 0),
                    (1, 0xB3, 64, 127), (4, 0x93, 60, 9))
@@ -509,6 +524,7 @@ class PageTests(Base):
         self.server.RequestHandlerClass = patchbay.handler(self.patchbay, Lamps(self.device), live)
         self.assertEqual(self.ask('/live', plan(n1=[2]))[0], 200)
         self.assertEqual(self.ask('/live', {})[0], 400)
+        self.assertEqual(json.loads(self.ask('/live')[1])['routes'][0], [2])
         self.assertEqual(json.loads(self.ask('/state')[1])['live']['routes'][0], [2])
 
     def test_other_sites_are_refused(self):

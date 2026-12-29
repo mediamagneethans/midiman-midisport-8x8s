@@ -100,6 +100,8 @@ Live goes on when the page is closed, and is on again when the editor starts, un
 
 Do not use Live next to another program that passes MIDI on to the same outputs: everything would arrive twice. Start the editor with `--no-live` on such a computer.
 
+Give an instrument the same name at its input and its output when it is connected with both: Live then stops what such an instrument sends straight back, so that nothing goes round for ever.
+
 On a Raspberry Pi 4, all 1202 messages of the test arrived in order, about 2 ms later as a rule and 3 ms in 99 of 100. Two right after the start were 12 ms late, none after that. To measure it on your computer, connect OUT 1 to IN 1 and OUT 2 to IN 2 with nothing else attached, stop Live on the page, and run `python3 livetest.py`.
 
 Options, for `autostart.sh` and `patchbay.py`:
@@ -109,6 +111,7 @@ Options, for `autostart.sh` and `patchbay.py`:
 | `--listen 0.0.0.0` | Open the page from another computer, for example with the editor on a Raspberry Pi. **There is no password:** everyone on your network can then write to the device |
 | `--port 8808` | Another port for the page |
 | `--no-live` | Leave out Live |
+| `--clock-elsewhere` | Live leaves clock and start/stop to another program on this computer. That program reads the switches of the page at `/live` |
 | `--ports` | Show the names of the MIDI inputs and stop |
 | `--control NAME` | Part of the name of the control port, if it is not found by itself |
 | `--file PATH` | Where the programs and names are kept, normally `~/.config/midisport-8x8s/patchbay.json` |

@@ -284,6 +284,7 @@ class Patchbay:
         self.lock = threading.Lock()
         self.line = threading.Lock()  # One question to the device at a time.
         self.settings = None
+        self.quiet = False      # Ask for the settings only after reading, not all the time.
         self.busy = None        # 'read' or 'write'.
         self.error = self.written = None
         self.locked = False     # The file could not be read: do not write over it.
@@ -351,6 +352,8 @@ class Patchbay:
         try:
             with self.line:
                 self.write(message) if message else self.read()
+            if self.quiet and not message:
+                self.look()
         except Exception as exc:
             self.error = ('Not written: ' if message else 'Not read: ') + str(exc)
             print(self.error, flush=True)
@@ -443,6 +446,7 @@ CLOCK = (0xF8, 0xF9)                     # The tempo.
 TRANSPORT = (0xFA, 0xFB, 0xFC, 0xF2)     # Start, Continue, Stop and the place in the song.
 STOP = [0xFC]
 PEDAL = 64
+ECHO = .1  # Seconds. What an instrument sends back by then is what it got ("soft thru").
 
 
 class Live:
@@ -451,8 +455,10 @@ class Live:
     One thread sends everything, in the order in which it came in. Another one looks for the device.
     """
 
-    def __init__(self, midi, patchbay, now=time.monotonic):
+    def __init__(self, midi, patchbay, now=time.monotonic, clock=True):
         self.midi, self.patchbay, self.now = midi, patchbay, now
+        self.clock = clock      # Without it another program sends clock and Start/stop, and follows our switches.
+        self.passed = {}        # (output, message) -> when, for the outputs whose instrument is on an input too.
         self.queue, self.wake, self.stopping = queue.SimpleQueue(), threading.Event(), False
         self.plan, self.outs = no_live(), {}
         self.notes, self.pedals, self.running = {}, {}, set()  # What is on, per (input, output).
@@ -490,7 +496,7 @@ class Live:
         plan, now = self.patchbay.live, self.now()
         ticking = [number for number, at in list(self.clocks.items()) if now - at < 1]
         double = [out for out in NUMBERS if plan['clock'][out - 1] and sum(out in plan['routes'][number - 1] for number in ticking) > 1]
-        return dict(plan, ready=self.ready, error=self.error, double=double if plan['on'] else [])
+        return dict(plan, ready=self.ready, error=self.error, double=double if plan['on'] and self.clock else [], clock_elsewhere=not self.clock)
 
     # The thread that looks for the device.
 
@@ -562,13 +568,29 @@ class Live:
             self.heard[number] = self.now()
         if not plan['on']:
             return
+        if status < 0xF0 and self.echo(number, message):
+            return
         for out in plan['routes'][number - 1]:
             if self.passes(plan, out, status):
                 self.send(out, message)
                 self.remember((number, out), message)
 
-    @staticmethod
-    def passes(plan, out, status):
+    def echo(self, number, message):
+        """With the same name at an input and an output, it is one instrument. What it sends back at once would go round for ever."""
+        names, now, key = self.patchbay.names, self.now(), tuple(message)
+        name = names['inputs'][number - 1]
+        if name and any(self.passed.pop((out, key), -ECHO) > now - ECHO for out in NUMBERS if names['outputs'][out - 1] == name):
+            return True
+        for out in self.plan['routes'][number - 1]:
+            if names['outputs'][out - 1] and names['outputs'][out - 1] in names['inputs']:
+                self.passed[out, key] = now
+        if len(self.passed) > 256:
+            self.passed = {key: at for key, at in self.passed.items() if now - at < ECHO}
+        return False
+
+    def passes(self, plan, out, status):
+        if not self.clock and status in (*CLOCK, *TRANSPORT):
+            return False
         if status in CLOCK:
             return plan['clock'][out - 1]
         if status in TRANSPORT:
@@ -738,6 +760,8 @@ def handler(patchbay, lamps, live=None):
                 self.reply(200, PAGE.read_bytes(), 'text/html')
             elif self.path in LOGOS:
                 self.reply(200, LOGOS[self.path].read_bytes(), 'image/svg+xml')
+            elif self.path == '/live' and live:  # For another program on this computer. Opens nothing.
+                self.reply(200, live.snapshot())
             elif self.path == '/state':
                 lamps.watch()
                 data = patchbay.snapshot()
@@ -800,12 +824,13 @@ class Server(ThreadingHTTPServer):
 class Editor:
     """Everything together: the device, what is kept, the lamps, Live and the page."""
 
-    def __init__(self, midi, file=FILE, address='127.0.0.1', port=0, live=True):
+    def __init__(self, midi, file=FILE, address='127.0.0.1', port=0, live=True, clock=True):
         self.patchbay = patchbay = Patchbay(midi, file)
-        self.live = live = Live(midi, patchbay) if live else None
+        self.live = live = Live(midi, patchbay, clock=clock) if live else None
+        patchbay.quiet = not clock  # Perhaps the song of that other program plays.
         # Asking for the settings opens ports each time, which could hold up the clock.
         self.lamps = Lamps(midi, sent=getattr(midi, 'sent', sent_bytes), live=live,
-                           look=lambda: patchbay.settings if live and live.on else patchbay.look())
+                           look=lambda: patchbay.settings if live and (live.on or not clock) else patchbay.look())
         self.server = Server((address, port), handler(patchbay, self.lamps, live))
         self.port = self.server.server_address[1]
         self.stopping, self.thread = threading.Event(), None
@@ -833,6 +858,8 @@ def main():
     parser.add_argument('--file', type=Path, default=FILE, help='where the programs and names are kept')
     parser.add_argument('--no-live', action='store_true',
                         help='leave out Live, for a computer where another program already passes MIDI on')
+    parser.add_argument('--clock-elsewhere', action='store_true',
+                        help='Live leaves clock and start/stop to another program on this computer, which reads the switches at /live')
     parser.add_argument('--ports', action='store_true', help='show the MIDI inputs of this computer and stop')
     args = parser.parse_args()
     midi = system_midi(args.control)
@@ -840,7 +867,7 @@ def main():
         print('\n'.join(midi.names()) or 'No MIDI inputs')
         return leave()
     try:
-        editor = Editor(midi, args.file, args.listen, args.port, not args.no_live)
+        editor = Editor(midi, args.file, args.listen, args.port, not args.no_live, not args.clock_elsewhere)
     except OSError as exc:
         if exc.errno != errno.EADDRINUSE:
             raise
