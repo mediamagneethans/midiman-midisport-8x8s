@@ -6,6 +6,7 @@ from contextlib import redirect_stdout
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).parent))
 import trial  # noqa: E402
@@ -78,7 +79,8 @@ class TrialTest(unittest.TestCase):
             out = io.StringIO()
             with redirect_stdout(out):
                 trial.run(lambda product: device if device and device.product == product else None, Late, folder,
-                          with_loop=True, sleep=lambda _: None, **options)
+                          with_loop=True, sleep=lambda _: None,
+                          **{'look': lambda: [(device.product, device.bcdDevice, 'MIDISPORT')], **options})
         return out.getvalue()
 
     def test_loads_reads_and_loops(self):
@@ -96,6 +98,30 @@ class TrialTest(unittest.TestCase):
         device = Device(product=0x1033)
         self.assertIn('already loaded', self.go(device))
         self.assertEqual(device.started, [])
+
+    def test_tells_what_macos_sees_when_it_stays_away(self):
+        clock, out = iter(range(0, 1000, 5)), io.StringIO()
+        views = iter([[(0x1031, 0x0110, 'USB Device')], []] + [[]] * 100)
+        with redirect_stdout(out), self.assertRaises(trial.Stop):
+            trial.wait_for_return(lambda: next(views), lambda _: None, lambda: next(clock))
+        self.assertIn('sees: 1031 revision 0110', out.getvalue())
+        self.assertEqual(out.getvalue().count('no MIDISPORT'), 1)
+
+    def test_starts_again_when_the_library_misses_it(self):
+        device, again = Device(), []
+        with TemporaryDirectory() as folder, redirect_stdout(io.StringIO()), self.assertRaises(trial.Stop):
+            for name in ('MidiSportLoader.ihx', 'MidiSport8x8-2.21.ihx'):
+                Path(folder, name).write_text(hexfile((0, b'\x02')))
+            trial.run(lambda product: device if product == 0x1031 == device.product else None, Late, folder,
+                      sleep=lambda _: None, look=lambda: [(device.product, 0, '')], afresh=lambda: again.append(1))
+        self.assertEqual(again, [1])
+
+    def test_reads_what_macos_tells(self):
+        tree = {'IORegistryEntryName': 'Root', 'IORegistryEntryChildren': [
+            {'idVendor': 1, 'IORegistryEntryChildren': [{'idVendor': 0x0763, 'idProduct': 0x1033, 'bcdDevice': 1, 'IORegistryEntryName': 'M'}]}]}
+        for raw, wanted in ((trial.plistlib.dumps(tree), [(0x1033, 1, 'M')]), (trial.plistlib.dumps([tree]), [(0x1033, 1, 'M')]), (b'', [])):
+            with patch.object(trial.subprocess, 'run', return_value=SimpleNamespace(stdout=raw)):
+                self.assertEqual(trial.on_usb(), wanted)
 
     def test_only_known_revisions(self):
         with self.assertRaises(trial.Stop):

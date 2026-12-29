@@ -6,7 +6,10 @@ the eight programs, and shows what comes in at the MIDI inputs. Writes nothing t
 
     trial.py FIRMWARE_FOLDER [--loop]     --loop: with a MIDI cable from OUT 1 to IN 1
 """
+import os
+import plistlib
 import statistics
+import subprocess
 import sys
 import time
 from pathlib import Path
@@ -19,6 +22,7 @@ FIRMWARE = {0x0110: 'MidiSport8x8-2.10.ihx', 0x0121: 'MidiSport8x8-2.21.ihx'}
 CPUCS, INTERNAL_END = 0x7F92, 0x1B40   # EZ-USB: the reset register, and the end of its own memory.
 CONTROL = 8                            # The ninth cable, after MIDI 1-8.
 LISTEN = 20
+RETURN = 60                            # Seconds for the device to come back, also when macOS first asks you something.
 
 
 class Stop(Exception):
@@ -56,9 +60,43 @@ def load(device, files):
             poke(address, data)
         try:
             poke(CPUCS, b'\x00')
-        except Exception:              # At the last start the device may leave before it answers.
+        except Exception as error:     # At the last start the device may leave before it answers.
             if number < len(files):
                 raise
+            print(f'  at the start of the firmware: {error}')
+
+
+def on_usb():
+    """The M-Audio devices that macOS itself sees: [(product, revision, name)]. Only looks."""
+    found = []
+
+    def walk(item):
+        if item.get('idVendor') == VENDOR:
+            found.append((item.get('idProduct', 0), item.get('bcdDevice', 0), str(item.get('IORegistryEntryName', ''))))
+        for child in item.get('IORegistryEntryChildren', []):
+            walk(child)
+
+    raw = subprocess.run(['/usr/sbin/ioreg', '-a', '-l', '-p', 'IOUSB'], capture_output=True, timeout=10).stdout
+    for top in (lambda tree: tree if isinstance(tree, list) else [tree])(plistlib.loads(raw)) if raw else []:
+        walk(top)
+    return found
+
+
+def wait_for_return(look, sleep, now=time.monotonic):
+    """Follow what macOS sees until the device is back with its firmware. Prints every change."""
+    start, before = now(), None
+    print(f'Waiting up to {RETURN} seconds for the device to come back.')
+    print('  If macOS asks whether this accessory may connect, that is the MIDISPORT with its new name.', flush=True)
+    while now() - start < RETURN:
+        seen = look()
+        if seen != before:
+            text = ', '.join(f'{product:04x} revision {revision:04x} {name}'.strip() for product, revision, name in seen)
+            print(f'  after {now() - start:.1f} s macOS sees: {text or "no MIDISPORT"}', flush=True)
+            before = seen
+        if any(product == READY for product, _, _ in seen):
+            return
+        sleep(.25)
+    raise Stop('the device did not come back with its firmware. Switch it off and on')
 
 
 # MIDI in packets of four bytes: three of MIDI, then the cable (high half) and how many bytes count.
@@ -150,8 +188,8 @@ def listen(midisport, seconds=LISTEN):
         print('  nothing came in')
 
 
-def run(find, timeout, folder, with_loop=False, sleep=time.sleep):
-    """find(product) gives the USB device or None."""
+def run(find, timeout, folder, with_loop=False, sleep=time.sleep, look=on_usb, release=lambda: None, afresh=lambda: None):
+    """find(product) gives the USB device or None; release() lets go of it; afresh() starts this program again."""
     device = find(READY)
     if device is None:
         device = find(WAITING)
@@ -166,15 +204,17 @@ def run(find, timeout, folder, with_loop=False, sleep=time.sleep):
         else:
             files = [parse((Path(folder) / name).read_text()) for name in ('MidiSportLoader.ihx', FIRMWARE[revision])]
             load(device, files)
-            for _ in range(40):
+            release()                  # Do not hold on to the device under its old name.
+            wait_for_return(look, sleep)
+            print('OK: the firmware is loaded')
+            for _ in range(12):
                 sleep(.25)
                 device = find(READY)
                 if device is not None:
                     break
             else:
-                raise Stop('the device did not come back after loading the firmware. Switch it off and on')
-            print('OK: the firmware is loaded')
-            sleep(.5)
+                afresh()
+                raise Stop('macOS sees the device, but this program cannot reach it')
     else:
         print('Found: MIDISPORT 8x8/s, the firmware is already loaded')
 
@@ -204,16 +244,25 @@ def main():
             seen.append(device)
         return device
 
+    def release():
+        while seen:
+            usb.util.dispose_resources(seen.pop())
+
+    def afresh():
+        """The USB library may miss a device that comes back while it runs. Once is enough."""
+        if '--again' not in sys.argv:
+            print('  starting again to reach it', flush=True)
+            os.execv(sys.executable, [sys.executable, *sys.argv, '--again'])
+
     try:
-        run(find, usb.core.USBTimeoutError, sys.argv[1], '--loop' in sys.argv[2:])
+        run(find, usb.core.USBTimeoutError, sys.argv[1], '--loop' in sys.argv[2:], release=release, afresh=afresh)
         print('\nREADY: this Mac can use the MIDISPORT without a driver')
     except Stop as error:
         sys.exit(f'\nSTOPPED: {error}')
     except usb.core.USBError as error:
         sys.exit(f'\nSTOPPED: macOS or the device refused: {error}')
     finally:
-        for device in seen:
-            usb.util.dispose_resources(device)
+        release()
 
 
 if __name__ == '__main__':
