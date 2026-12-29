@@ -1,12 +1,12 @@
 """python3 mac/test_trial.py: a simulated device, no Mac and no USB needed."""
 import io
+import queue
 import sys
 import unittest
 from contextlib import redirect_stdout
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
-from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).parent))
 import trial  # noqa: E402
@@ -24,35 +24,47 @@ def hexfile(*parts):
     return '\r\n'.join([*(record(*part) for part in parts), record(0, b'', 1), ''])
 
 
-class Late(Exception):
-    pass
+FIRMWARE = {0x01E5: 'c202', 0x029A: '1241de', 0x030A: '4408', 0x109D: trial.CONNECT.hex()}
+
+
+class Setting(list):
+    def __init__(self, number, *points):
+        super().__init__(SimpleNamespace(bEndpointAddress=a, wMaxPacketSize=64) for a in points)
+        self.bInterfaceNumber, self.bAlternateSetting = 0, number
 
 
 class Device:
     """Loads like an EZ-USB chip and answers like the device: the loader first, then the real firmware."""
-    def __init__(self, bcd=0x0121, product=0x1031):
-        self.bcdDevice, self.product = bcd, product
-        self.memory, self.held, self.started, self.queue, self.written = {}, False, [], [], []
+    settings = [Setting(0), Setting(1, 0x82, 0x02, 0x84, 0x04)]
+
+    def __init__(self, bcd=0x0121, product=0x1031, forgets=None):
+        self.bcdDevice, self.product, self.forgets = bcd, product, forgets
+        self.memory, self.held, self.started, self.written, self.setting = {}, False, [], [], 0
+        self.queue = queue.Queue()
 
     def ctrl_transfer(self, kind, code, address, index, data, timeout):
-        assert (kind, code, index) == (0x40, 0xA0, 0)
+        assert code == 0xA0 and index == 0
+        if kind == 0xC0:
+            return [self.memory.get(address + i, 0) for i in range(data)]
+        assert kind == 0x40
         if address == trial.CPUCS:
             self.held = data == b'\x01'
             if not self.held:
+                assert self.setting == 1, 'started before the endpoints were there'
                 self.started.append(dict(self.memory))
-                if len(self.started) == 2:
-                    self.product = 0x1033
-                    raise OSError('gone')
         else:
             assert self.held, 'memory changed while the processor runs'
-            self.memory.update({address + i: byte for i, byte in enumerate(data)})
+            self.memory.update({address + i: byte for i, byte in enumerate(data) if address + i != self.forgets})
         return len(data)
 
     def get_active_configuration(self):
-        points = [SimpleNamespace(bEndpointAddress=a, wMaxPacketSize=64) for a in (0x81, 0x82, 0x02, 0x84, 0x04)]
-        return {(0, 0): points}
+        return self.settings
+
+    def set_interface_altsetting(self, interface, setting):
+        self.setting = setting
 
     def write(self, endpoint, raw, timeout):
+        assert len(self.started) == 2
         for cable, data in trial.unpack(raw):
             assert endpoint == (0x04 if cable % 2 else 0x02)
             self.written.append((cable, data))
@@ -60,34 +72,35 @@ class Device:
         if message[:9] == bytes(HEAD):
             answer = SETTINGS if message[9] == 0x42 else bytes(encode(message[10], [[n] for n in range(1, 9)]))
             packets = trial.pack(8, answer)
-            self.queue += [trial.pack(8, [0xF1, 0x05]) + packets[:20], trial.pack(0, [0xF8]) + packets[20:]]
+            self.queue.put(trial.pack(8, [0xF1, 0x05]) + packets[:20])
+            self.queue.put(trial.pack(0, [0xF8]) + packets[20:])
         else:
-            self.queue.append(raw)     # The cable from OUT 1 to IN 1.
+            self.queue.put(raw)        # The cable from OUT 1 to IN 1.
 
     def read(self, endpoint, size, wait):
-        assert endpoint == 0x81
-        if not self.queue:
-            raise Late
-        return self.queue.pop(0)
+        assert (endpoint, wait) == (0x82, 0)
+        return self.queue.get()
 
 
 class TrialTest(unittest.TestCase):
-    def go(self, device, **options):
+    def go(self, device):
         with TemporaryDirectory() as folder:
             Path(folder, 'MidiSportLoader.ihx').write_text(hexfile((0, b'\x02\x01'), (0x1700, b'\x09')))
-            Path(folder, 'MidiSport8x8-2.21.ihx').write_text(hexfile((0, b'\x02\x07'), (0x26C, b'\xe4\x90'), (0x26E, b'\x7f\xd6\xe0')))
+            Path(folder, 'MidiSport8x8-2.21.ihx').write_text(
+                hexfile((0, b'\x02\x07'), *((a, bytes.fromhex(data)) for a, data in FIRMWARE.items())))
             out = io.StringIO()
             with redirect_stdout(out):
-                trial.run(lambda product: device if device and device.product == product else None, Late, folder,
-                          with_loop=True, sleep=lambda _: None,
-                          **{'look': lambda: [(device.product, device.bcdDevice, 'MIDISPORT')], **options})
+                trial.run(lambda product: device if device and device.product == product else None, folder,
+                          with_loop=True, sleep=lambda _: None)
         return out.getvalue()
 
     def test_loads_reads_and_loops(self):
         device = Device()
         text = self.go(device)
         self.assertEqual([memory[1] for memory in device.started], [1, 7])
-        self.assertEqual(bytes(device.started[1][a] for a in range(0x26C, 0x271)).hex(), 'e40201fde0')
+        memory = device.started[1]
+        self.assertEqual([memory[a] for a in (0x1E5, 0x29A, 0x29B, 0x29C, 0x30B)], [0xD2, 0, 0, 0, 0])
+        self.assertEqual(bytes(memory[0x109D + i] for i in range(15)), trial.STAY)
         self.assertIn('Format 25, program 5', text)
         self.assertIn('8 of 8 programs', text)
         self.assertIn('200 of 200', text)
@@ -95,51 +108,32 @@ class TrialTest(unittest.TestCase):
         asked = [message[9] for message in control.split(b'\xf7')[:-1]]
         self.assertEqual(asked, [0x42] + [0x41] * 8, 'only questions, no program written')
 
-    def test_never_loads_twice(self):
-        device = Device(product=0x1033)
-        self.assertIn('already loaded', self.go(device))
-        self.assertEqual(device.started, [])
-
-    def test_tells_what_macos_sees_when_it_stays_away(self):
-        clock, out = iter(range(0, 1000, 5)), io.StringIO()
-        views = iter([[(0x1031, 0x0110, 'USB Device')], []] + [[]] * 100)
-        with redirect_stdout(out), self.assertRaises(trial.Stop):
-            trial.wait_for_return(lambda: next(views), lambda _: None, lambda: next(clock))
-        self.assertIn('sees: 1031 revision 0110', out.getvalue())
-        self.assertEqual(out.getvalue().count('no MIDISPORT'), 1)
-        self.assertEqual(out.getvalue().count('Unplug'), 1)
+    def test_stops_when_something_is_different(self):
+        no_endpoints = Device()
+        no_endpoints.settings = [Setting(0), Setting(1, 0x81)]
+        for device in (None, Device(bcd=0x0130), Device(product=0x1033), Device(forgets=0x1700), no_endpoints):
+            with self.assertRaises(trial.Stop):
+                self.go(device)
+            self.assertLess(len(device.started) if device else 0, 2)
 
     def test_refuses_another_firmware(self):
+        parts = [(a, bytes.fromhex(data)) for a, data in FIRMWARE.items()]
+        self.assertEqual([a for a, _ in trial.staying(parts)], list(FIRMWARE))
+        for i in range(len(parts)):
+            with self.assertRaises(trial.Stop):
+                trial.staying(parts[:i] + parts[i + 1:])
+
+    def test_tells_when_reading_stops(self):
+        midisport = trial.Midisport(Device())
+        midisport.problem = OSError('gone')
         with self.assertRaises(trial.Stop):
-            trial.patient([(0x26D, b'\x90\x7f\xd7')])
+            midisport.read(.01)
 
     def test_log_shows_every_kind_once(self):
         lines = [f'2026-12-29 10:50:0{n}.123 Df kernel[0:{n}a] port {n} failed 0xe00{n}' for n in range(3)] + ['other']
-        self.assertEqual(len(trial.summary(lines)), 2, trial.summary(lines))
+        self.assertEqual(len(trial.summary(lines)), 2)
         self.assertIn('(x3)', trial.summary(lines)[0])
         self.assertEqual(len(trial.summary([chr(97 + n) for n in range(9)], most=4)), 5)
-
-    def test_starts_again_when_the_library_misses_it(self):
-        device, again = Device(), []
-        with TemporaryDirectory() as folder, redirect_stdout(io.StringIO()), self.assertRaises(trial.Stop):
-            for name in ('MidiSportLoader.ihx', 'MidiSport8x8-2.21.ihx'):
-                Path(folder, name).write_text(hexfile((0, b'\x02'), (0x26D, b'\x90\x7f\xd6')))
-            trial.run(lambda product: device if product == 0x1031 == device.product else None, Late, folder,
-                      sleep=lambda _: None, look=lambda: [(device.product, 0, '')], afresh=lambda: again.append(1))
-        self.assertEqual(again, [1])
-
-    def test_reads_what_macos_tells(self):
-        tree = {'IORegistryEntryName': 'Root', 'IORegistryEntryChildren': [
-            {'idVendor': 1, 'IORegistryEntryChildren': [{'idVendor': 0x0763, 'idProduct': 0x1033, 'bcdDevice': 1, 'IORegistryEntryName': 'M'}]}]}
-        for raw, wanted in ((trial.plistlib.dumps(tree), [(0x1033, 1, 'M')]), (trial.plistlib.dumps([tree]), [(0x1033, 1, 'M')]), (b'', [])):
-            with patch.object(trial.subprocess, 'run', return_value=SimpleNamespace(stdout=raw)):
-                self.assertEqual(trial.on_usb(), wanted)
-
-    def test_only_known_revisions(self):
-        with self.assertRaises(trial.Stop):
-            self.go(Device(bcd=0x0130))
-        with self.assertRaises(trial.Stop):
-            self.go(None)
 
     def test_refuses_a_damaged_file(self):
         good = hexfile((0, b'\x02'))
