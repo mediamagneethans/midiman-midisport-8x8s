@@ -111,7 +111,7 @@ Options, for `autostart.sh` and `patchbay.py`:
 | `--listen 0.0.0.0` | Open the page from another computer, for example with the editor on a Raspberry Pi. **There is no password:** everyone on your network can then write to the device |
 | `--port 8808` | Another port for the page |
 | `--no-live` | Leave out Live |
-| `--clock-elsewhere` | Live leaves clock and start/stop to another program on this computer. That program reads the switches of the page at `/live` |
+| `--clock-elsewhere` | Live leaves clock and start/stop to another program on this computer. That program reads the switches of the page at `/live`, and can end all notes with a POST to `/panic` |
 | `--ports` | Show the names of the MIDI inputs and stop |
 | `--control NAME` | Part of the name of the control port, if it is not found by itself |
 | `--file PATH` | Where the programs and names are kept, normally `~/.config/midisport-8x8s/patchbay.json` |

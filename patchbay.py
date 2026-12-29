@@ -463,6 +463,7 @@ class Live:
         self.plan, self.outs = no_live(), {}
         self.notes, self.pedals, self.running = {}, {}, set()  # What is on, per (input, output).
         self.clocks, self.heard = {}, {}  # Input -> when its last clock came in, and its last other message.
+        self.went = {}  # Output -> when it last got something else than clock.
         self.ready, self.error, self.threads = False, None, []
 
     @property
@@ -476,6 +477,10 @@ class Live:
     def changed(self):
         self.queue.put(('plan', self.patchbay.live))
         self.wake.set()
+
+    def panic(self):
+        """Ends all notes that went through here; Live stays on."""
+        self.queue.put(('panic',))
 
     def start(self):
         sys.setswitchinterval(.001)  # The page may not hold up MIDI for long.
@@ -545,6 +550,9 @@ class Live:
             self.forward(*item[1:])
         elif item[0] == 'plan':
             self.change(item[1])
+        elif item[0] == 'panic':
+            for pair in sorted({*self.notes, *self.pedals, *self.running}):
+                self.release(pair)
         else:
             self.outs = item[1]
             if self.outs:  # What was on when the device went away.
@@ -557,6 +565,8 @@ class Live:
         if port is not None:
             try:
                 port.send_message(message)
+                if message[0] not in CLOCK:
+                    self.went[out] = self.now()
             except Exception as exc:
                 self.error = f'output {out}: {exc}'
 
@@ -761,7 +771,7 @@ def handler(patchbay, lamps, live=None):
             elif self.path in LOGOS:
                 self.reply(200, LOGOS[self.path].read_bytes(), 'image/svg+xml')
             elif self.path == '/live' and live:  # For another program on this computer. Opens nothing.
-                self.reply(200, live.snapshot())
+                self.reply(200, dict(live.snapshot(), names=patchbay.names, went=lamps._lit(live.went)))
             elif self.path == '/state':
                 lamps.watch()
                 data = patchbay.snapshot()
@@ -790,6 +800,8 @@ def handler(patchbay, lamps, live=None):
                     patchbay.rename(command)
                 elif self.path == '/live' and live:
                     live.set(command)
+                elif self.path == '/panic' and live:
+                    live.panic()
                 else:
                     return self.reply(404, dict(error='Not found'))
                 self.reply(200, dict(ok=True))

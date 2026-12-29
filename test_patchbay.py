@@ -402,6 +402,13 @@ class LiveTests(Base):
         self.assertEqual(self.after(plan(on=False, n1=[3], n4=[2])), [(3, 0x83, 60, 64), (3, 0xB3, 64, 0), (2, 0x83, 60, 64)])
         self.assertEqual(self.after(plan(on=False)), [])
 
+    def test_panic(self):
+        self.after(plan(n1=[2, 3]), (1, 0x90, 60, 9))
+        self.sent.clear()
+        self.live.take(('panic',))
+        self.assertEqual(self.sent, [(2, 0x80, 60, 64), (3, 0x80, 60, 64)])
+        self.assertEqual(self.after((1, 0x90, 61, 9)), [(2, 0x90, 61, 9), (3, 0x90, 61, 9)])
+
     def test_what_runs_is_stopped(self):
         both = plan(n1=[2, 3], n4=[2])
         self.after(both, (1, 0xFA))
@@ -525,6 +532,7 @@ class PageTests(Base):
         self.assertEqual(self.ask('/live', plan(n1=[2]))[0], 200)
         self.assertEqual(self.ask('/live', {})[0], 400)
         self.assertEqual(json.loads(self.ask('/live')[1])['routes'][0], [2])
+        self.assertEqual(self.ask('/panic', {})[0], 200)
         self.assertEqual(json.loads(self.ask('/state')[1])['live']['routes'][0], [2])
 
     def test_other_sites_are_refused(self):
