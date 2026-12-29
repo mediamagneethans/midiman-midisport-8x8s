@@ -3,6 +3,7 @@ import json
 import sys
 import tempfile
 import threading
+import time
 import unittest
 import urllib.error
 import urllib.request
@@ -11,7 +12,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 import patchbay
-from patchbay import Lamps, Midi, Patchbay, decode, decode_settings, encode, find, host_ok, input_pattern, request, sent_bytes
+from patchbay import Lamps, Live, Midi, Patchbay, decode, decode_settings, encode, find, host_ok, input_pattern, no_live, request, sent_bytes
 
 NAMES = ['Midi Through:Midi Through Port-0 14:0', *(f'MidiSport 8x8:MidiSport 8x8 MIDI {n} 36:{n - 1}' for n in range(1, 9)),
          'MidiSport 8x8:MidiSport 8x8 Control 36:8']
@@ -179,7 +180,7 @@ class FakeRtmidi:
     """python-rtmidi that counts what is open."""
     def __init__(self):
         outer = self
-        self.clients, self.names, self.broken = [], list(NAMES), None
+        self.clients, self.names, self.broken, self.sent = [], list(NAMES), None, []
 
         class Port:
             def __init__(self):
@@ -199,6 +200,15 @@ class FakeRtmidi:
 
             def get_message(self):
                 return self.queue.pop(0) if self.queue else None
+
+            def set_callback(self, call):
+                self.call = call
+
+            def cancel_callback(self):
+                self.call = None
+
+            def send_message(self, message):
+                outer.sent.append((self.index, tuple(message)))
 
             def close_port(self):
                 pass
@@ -299,6 +309,127 @@ class PortTests(unittest.TestCase):
         self.assertEqual(self.rtmidi.clients, [])
 
 
+def plan(on=True, clock=(), start=(), **routes):
+    """Input n to outputs: n1=[2, 3]. clock and start: the outputs where they are off."""
+    return dict(on=on, routes=[routes.get(f'n{n}', []) for n in range(1, 9)],
+                clock=[n not in clock for n in range(1, 9)], start=[n not in start for n in range(1, 9)])
+
+
+class LiveTests(Base):
+    def setUp(self):
+        super().setUp()
+        self.live = Live(None, self.bay(Device()), lambda: self.time)
+        self.sent = []
+
+        class Out:
+            def __init__(port, number):
+                port.number = number
+
+            def send_message(port, message):
+                self.sent.append((port.number, *message))
+        self.live.outs = {n: Out(n) for n in range(1, 9)}
+
+    def after(self, *items):
+        """What goes out after these messages (input, *bytes) and plans."""
+        self.sent.clear()
+        for item in items:
+            self.live.take(('plan', item) if type(item) is dict else ('midi', item[0], list(item[1:])))
+        return list(self.sent)
+
+    def test_the_cables(self):
+        self.assertEqual(self.after((1, 0x90, 60, 9)), [])  # Off.
+        self.assertEqual(self.after(plan(n1=[2, 5], n3=[2]), (1, 0x90, 60, 9), (3, 0xF0, 1, 2, 0xF7), (4, 0x90, 60, 9)),
+                         [(2, 0x90, 60, 9), (5, 0x90, 60, 9), (2, 0xF0, 1, 2, 0xF7)])
+
+    def test_the_filters(self):
+        song = [(1, 0xFA), (1, 0xF8), (1, 0xF2, 0, 0), (1, 0xFB), (1, 0xC0, 3), (1, 0xFC)]
+        self.assertEqual(self.after(plan(n1=[1, 2, 3], clock=[2], start=[2, 3]), *song),
+                         [(1, 0xFA), (1, 0xF8), (3, 0xF8), (1, 0xF2, 0, 0), (1, 0xFB), (1, 0xC0, 3), (2, 0xC0, 3), (3, 0xC0, 3), (1, 0xFC)])
+        self.assertEqual(self.after(plan(n1=[2], clock=[2]), *song), [(2, 0xC0, 3)])  # No clock is no Start either.
+
+    def test_no_hanging_notes(self):
+        self.after(plan(n1=[2, 3], n4=[2]), (1, 0x93, 60, 9), (1, 0x93, 61, 9), (1, 0x83, 61, 0), (1, 0x93, 62, 9), (1, 0x93, 62, 0),
+                   (1, 0xB3, 64, 127), (4, 0x93, 60, 9))
+        self.assertEqual(self.after(plan(n1=[3], n4=[2])), [(2, 0xB3, 64, 0)])  # Input 4 still holds the note.
+        self.assertEqual(self.after(plan(on=False, n1=[3], n4=[2])), [(3, 0x83, 60, 64), (3, 0xB3, 64, 0), (2, 0x83, 60, 64)])
+        self.assertEqual(self.after(plan(on=False)), [])
+
+    def test_what_runs_is_stopped(self):
+        both = plan(n1=[2, 3], n4=[2])
+        self.after(both, (1, 0xFA))
+        self.assertEqual(self.after(plan(n1=[2, 3], n4=[2], start=[3])), [(3, 0xFC)])
+        self.assertEqual(self.after(plan(n1=[2, 3], n4=[2], clock=[2])), [(2, 0xFC)])
+        self.after(both, (1, 0xFA), (1, 0xFC))
+        self.assertEqual(self.after(plan(on=False)), [])
+
+    def test_notes_that_were_on_when_the_device_went_away(self):
+        self.after(plan(n1=[2]), (1, 0x90, 60, 9))
+        outs = self.live.outs
+        self.live.take(('outs', {}, threading.Event()))
+        self.assertEqual(self.after((1, 0x90, 61, 9)), [])
+        self.live.take(('outs', outs, threading.Event()))
+        self.assertEqual(self.sent, [(2, 0x80, 60, 64), (2, 0x80, 61, 64)])
+
+    def test_two_clocks_at_one_output_are_told(self):
+        self.live.patchbay.set_live(plan(n1=[2, 3], n4=[2]))
+        self.after((1, 0xF8), (4, 0xF8))
+        self.assertEqual(self.live.snapshot()['double'], [2])
+        self.live.patchbay.set_live(plan(n1=[2, 3], n4=[2], clock=[2]))
+        self.assertEqual(self.live.snapshot()['double'], [])
+
+    def test_kept_and_checked(self):
+        bay = self.live.patchbay
+        bay.rename(dict(patchbay.no_names(), inputs=['a'] * 8))
+        bay.set_live(plan(n1=[3, 2]))
+        self.assertEqual(self.bay(Device()).live, plan(n1=[2, 3]))
+        for wrong in (None, {}, dict(no_live(), on=1), dict(no_live(), clock=[True]), dict(no_live(), routes=[[9]] * 8), dict(no_live(), more=1)):
+            with self.assertRaises(ValueError):
+                bay.set_live(wrong)
+        data = json.loads(self.path.read_text())
+        del data['live']  # As written by an earlier version.
+        self.path.write_text(json.dumps(data))
+        old = self.bay(Device())
+        self.assertEqual((old.live, old.names['inputs'][0], old.error), (no_live(), 'a', None))
+
+
+class LivePortTests(Base):
+    def test_from_on_to_off(self):
+        rtmidi = FakeRtmidi()
+        patcher = patch.dict(sys.modules, rtmidi=rtmidi)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        live = Live(Midi(), self.bay(Device()))
+        live.start()
+
+        def wait(true):
+            until = time.monotonic() + 5
+            while not true() and time.monotonic() < until:
+                time.sleep(.01)
+            self.assertTrue(true())
+
+        def heard(message):
+            next(port for port in list(rtmidi.clients) if getattr(port, 'call', None) and port.index == 1).call((message, 0), None)
+        time.sleep(.05)
+        self.assertEqual(rtmidi.clients, [])  # Off, it leaves MIDI alone.
+        live.set(plan(n1=[2]))
+        wait(lambda: live.ready)
+        self.assertEqual(len(rtmidi.clients), 17)
+        heard([0x90, 60, 9])
+        wait(lambda: rtmidi.sent == [(2, (0x90, 60, 9))])
+        rtmidi.names = NAMES[:1]  # Unplugged and back.
+        live.wake.set()
+        wait(lambda: not live.ready)
+        rtmidi.names = list(NAMES)
+        live.wake.set()
+        wait(lambda: live.ready)
+        self.assertEqual(rtmidi.sent[1:], [(2, (0x80, 60, 64))])
+        heard([0x90, 62, 9])
+        live.stop()
+        self.assertEqual(rtmidi.sent[2:], [(2, (0x90, 62, 9)), (2, (0x80, 62, 64))])
+        self.assertEqual(rtmidi.clients, [])
+        self.assertTrue(live.on)  # It is on again with the next start.
+
+
 class PageTests(Base):
     def setUp(self):
         super().setUp()
@@ -333,6 +464,15 @@ class PageTests(Base):
         for name in patchbay.LOGOS:
             self.assertIn(b'<svg', self.ask(name)[1])
         self.assertEqual(self.ask('/names', patchbay.no_names())[0], 200)
+
+    def test_live(self):
+        self.assertEqual(self.ask('/live', no_live())[0], 404)  # Left out with --no-live.
+        self.assertIsNone(json.loads(self.ask('/state')[1])['live'])
+        live = Live(None, self.patchbay)
+        self.server.RequestHandlerClass = patchbay.handler(self.patchbay, Lamps(self.device), live)
+        self.assertEqual(self.ask('/live', plan(n1=[2]))[0], 200)
+        self.assertEqual(self.ask('/live', {})[0], 400)
+        self.assertEqual(json.loads(self.ask('/state')[1])['live']['routes'][0], [2])
 
     def test_other_sites_are_refused(self):
         self.assertEqual(self.ask('/state', Host='evil.example')[0], 403)

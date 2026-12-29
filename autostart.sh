@@ -37,7 +37,7 @@ answers() { "$PYTHON" -c "import socket; socket.create_connection(('127.0.0.1', 
 [ ! -e "$UNIT" ] || sudo systemctl stop "$NAME"
 ! answers || stop "port $PORT is in use. If you started the editor by hand, stop it with Ctrl+C and run this again"
 
-# It listens on this computer only, unless you say otherwise, and opens MIDI only while the page is open.
+# It listens on this computer only, unless you say otherwise, and opens MIDI only while the page is open or Live is on.
 sudo tee "$UNIT" >/dev/null <<END || stop "the service could not be installed"
 [Unit]
 Description=Patchbay editor for the MIDISPORT 8x8/s

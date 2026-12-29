@@ -3,6 +3,7 @@
 
 The device keeps eight programs: which inputs go to which outputs when it works without a computer.
 This reads them and writes one at a time, only when you press the button, and reads it back.
+With Live on, this computer passes MIDI from the inputs to the outputs itself, with a filter per output.
 
     python3 patchbay.py            then open http://localhost:8808
 
@@ -14,8 +15,10 @@ import errno
 import ipaddress
 import json
 import os
+import queue
 import re
 import socket
+import sys
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -46,13 +49,17 @@ def request(number):
     return (*HEAD, REQUEST, number, 0xF7)
 
 
+def check_routes(routes):
+    if type(routes) is not list or len(routes) != 8 or any(
+            type(outs) is not list or any(type(out) is not int or out not in NUMBERS for out in outs) for outs in routes):
+        raise ValueError('Not a valid set of connections')
+
+
 def encode(number, routes):
     """The message with this program: the device answers with it, and keeps it when it gets it."""
     if type(number) is not int or number not in NUMBERS:
         raise ValueError('Not a program number')
-    if type(routes) is not list or len(routes) != 8 or any(
-            type(outs) is not list or any(type(out) is not int or out not in NUMBERS for out in outs) for outs in routes):
-        raise ValueError('Not a valid set of connections')
+    check_routes(routes)
     masks = [sum(1 << out - 1 for out in set(outs)) for outs in routes]
     return (*HEAD, PATCH, number, *(half for mask in masks for half in (mask & 15, mask >> 4)), 0xF7)
 
@@ -150,6 +157,44 @@ class Midi:
             raise
         return ports
 
+    def probe(self):
+        """Something that keeps telling the names of the ports, without a new client each time."""
+        import rtmidi
+        return rtmidi.MidiIn()
+
+    def open_live(self, heard):
+        """Inputs and outputs, number -> port. heard(number, message) comes from another thread, clock included."""
+        import rtmidi
+        names, ins, outs = self.names(), {}, {}
+        try:
+            for number in NUMBERS:
+                target = rtmidi.MidiOut()
+                name = find(target.get_ports(), input_pattern(number))
+                if name:
+                    outs[number] = self._open(target, name)
+                else:
+                    self.close(target)
+            for number in NUMBERS:
+                name = find(names, input_pattern(number))
+                if name:
+                    port = rtmidi.MidiIn()
+                    port.set_callback(lambda event, _, number=number: heard(number, event[0]))
+                    ins[number] = self._open(port, name, sysex=False, timing=False, active_sense=True)
+        except Exception:
+            self.close_live(ins, outs)
+            raise
+        return ins, outs
+
+    def close_live(self, ins, outs):
+        # python-rtmidi waits for its own thread while closing, and that thread may be waiting for us:
+        # first let no new message in, then give the last one time to finish.
+        for port in ins.values():
+            port.cancel_callback()
+        if ins:
+            time.sleep(.05)
+        for port in (*ins.values(), *outs.values()):
+            self.close(port)
+
 
 CARDS = Path('/proc/asound')
 
@@ -178,6 +223,18 @@ def no_names():
     return dict(inputs=[''] * 8, outputs=[''] * 8)
 
 
+def no_live():
+    return dict(on=False, routes=[[] for _ in NUMBERS], clock=[True] * 8, start=[True] * 8)
+
+
+def check_live(live):
+    if type(live) is not dict or set(live) != set(no_live()) or type(live['on']) is not bool or any(
+            type(live[key]) is not list or len(live[key]) != 8 or any(type(one) is not bool for one in live[key]) for key in ('clock', 'start')):
+        raise ValueError('Not a valid Live setting')
+    check_routes(live['routes'])
+    return dict(live, routes=[sorted(set(outs)) for outs in live['routes']])
+
+
 class Patchbay:
     def __init__(self, midi, path, now=time.monotonic, sleep=time.sleep):
         self.midi, self.path, self.now, self.sleep = midi, Path(path), now, sleep
@@ -188,7 +245,7 @@ class Patchbay:
         self.error = self.written = None
         self.locked = False     # The file could not be read: do not write over it.
         self.last = None        # dict(at, programs: eight messages as hex)
-        self.names = no_names()
+        self.names, self.live = no_names(), no_live()
         try:
             data = json.loads(self.path.read_text(encoding='utf-8'))
             self.names = self._check_names(data['names'])
@@ -196,6 +253,7 @@ class Patchbay:
             if last is not None and (type(last['at']) is not str or len(last['programs']) != 8
                                      or any(decode(bytes.fromhex(one), n) is None for n, one in enumerate(last['programs'], 1))):
                 raise ValueError('incomplete')
+            self.live = check_live(data.get('live', no_live()))
             self.last = last
         except FileNotFoundError:
             pass
@@ -207,13 +265,13 @@ class Patchbay:
         """Call with the lock. First the file, then the memory."""
         if self.locked:
             raise RuntimeError(f'{self.path} cannot be read; nothing is written over it')
-        data = dict(last=self.last, names=self.names)
+        data = dict(last=self.last, names=self.names, live=self.live)
         data.update(changes)
         self.path.parent.mkdir(parents=True, exist_ok=True)
         temp = self.path.with_suffix('.tmp')
         temp.write_text(json.dumps(data, indent=2, ensure_ascii=False) + '\n', encoding='utf-8')
         temp.replace(self.path)
-        self.last, self.names = data['last'], data['names']
+        self.last, self.names, self.live = data['last'], data['names'], data['live']
 
     @staticmethod
     def _check_names(names):
@@ -227,6 +285,11 @@ class Patchbay:
         names = self._check_names(names)
         with self.lock:
             self._keep(names=names)
+
+    def set_live(self, live):
+        live = check_live(live)
+        with self.lock:
+            self._keep(live=live)
 
     def start(self, number=None, routes=None):
         """Reads all programs, or writes this one."""
@@ -333,6 +396,190 @@ class Patchbay:
                     routes=last and [decode(bytes.fromhex(one)) for one in last['programs']], names=self.names, name_length=NAME_LENGTH)
 
 
+CLOCK = (0xF8, 0xF9)                     # The tempo.
+TRANSPORT = (0xFA, 0xFB, 0xFC, 0xF2)     # Start, Continue, Stop and the place in the song.
+STOP = [0xFC]
+PEDAL = 64
+
+
+class Live:
+    """Passes MIDI from the inputs to the outputs while it is on. Off, it opens nothing.
+
+    One thread sends everything, in the order in which it came in. Another one looks for the device.
+    """
+
+    def __init__(self, midi, patchbay, now=time.monotonic):
+        self.midi, self.patchbay, self.now = midi, patchbay, now
+        self.queue, self.wake, self.stopping = queue.SimpleQueue(), threading.Event(), False
+        self.plan, self.outs = no_live(), {}
+        self.notes, self.pedals, self.running = {}, {}, set()  # What is on, per (input, output).
+        self.clocks = {}  # Input -> when its last clock came in.
+        self.ready, self.error, self.threads = False, None, []
+
+    @property
+    def on(self):
+        return self.patchbay.live['on']
+
+    def set(self, plan):
+        self.patchbay.set_live(plan)
+        self.changed()
+
+    def changed(self):
+        self.queue.put(('plan', self.patchbay.live))
+        self.wake.set()
+
+    def start(self):
+        self.threads = [threading.Thread(target=run, daemon=True) for run in (self.send_all, self.watch)]
+        for thread in self.threads:
+            thread.start()
+        self.changed()
+
+    def stop(self):
+        """Ends the notes that are on. What is kept stays as it is."""
+        self.queue.put(('plan', no_live()))
+        self.stopping = True
+        self.wake.set()
+        for thread in reversed(self.threads):
+            thread.join(3)
+
+    def snapshot(self):
+        plan, now = self.patchbay.live, self.now()
+        ticking = [number for number, at in list(self.clocks.items()) if now - at < 1]
+        double = [out for out in NUMBERS if plan['clock'][out - 1] and sum(out in plan['routes'][number - 1] for number in ticking) > 1]
+        return dict(plan, ready=self.ready, error=self.error, double=double if plan['on'] else [])
+
+    # The thread that looks for the device.
+
+    def watch(self):
+        ins, outs, names, probe = {}, {}, None, None
+        while True:
+            try:
+                wanted = self.on and not self.stopping
+                if wanted and probe is None:
+                    probe = self.midi.probe()
+                # The ALSA numbers are in the names, so this also sees a device that was replugged.
+                found = [name for name in probe.get_ports() if 'midisport' in name.lower()] if wanted else None
+                if found != names:
+                    self.swap({})
+                    self.midi.close_live(ins, outs)
+                    ins, outs, names = {}, {}, None
+                    if found:
+                        ins, outs = self.midi.open_live(lambda number, message: self.queue.put(('midi', number, message)))
+                        self.swap(outs)
+                    names, self.ready, self.error = found, bool(ins and outs), None
+                if not wanted and probe is not None:
+                    self.midi.close(probe)
+                    probe = None
+            except Exception as exc:
+                self.swap({})
+                self.midi.close_live(ins, outs)
+                ins, outs, names, self.ready = {}, {}, None, False
+                if self.error != str(exc):
+                    self.error = str(exc)
+                    print('Live:', exc, flush=True)
+            if self.stopping and not ins and not outs:
+                self.queue.put(None)
+                return
+            self.wake.wait(2)
+            self.wake.clear()
+
+    def swap(self, outs):
+        """Other outputs, and only back when the sending thread has let go of the old ones."""
+        done = threading.Event()
+        self.queue.put(('outs', outs, done))
+        done.wait(3)
+
+    # The thread that sends.
+
+    def send_all(self):
+        while (item := self.queue.get()) is not None:
+            self.take(item)
+
+    def take(self, item):
+        if item[0] == 'midi':
+            self.forward(*item[1:])
+        elif item[0] == 'plan':
+            self.change(item[1])
+        else:
+            self.outs = item[1]
+            if self.outs:  # What was on when the device went away.
+                for pair in {*self.notes, *self.pedals, *self.running}:
+                    self.release(pair)
+            item[2].set()
+
+    def send(self, out, message):
+        port = self.outs.get(out)
+        if port is not None:
+            try:
+                port.send_message(message)
+            except Exception as exc:
+                self.error = f'output {out}: {exc}'
+
+    def forward(self, number, message):
+        status, plan = message[0], self.plan
+        if status in CLOCK:
+            self.clocks[number] = self.now()
+        if not plan['on']:
+            return
+        for out in plan['routes'][number - 1]:
+            if self.passes(plan, out, status):
+                self.send(out, message)
+                self.remember((number, out), message)
+
+    @staticmethod
+    def passes(plan, out, status):
+        if status in CLOCK:
+            return plan['clock'][out - 1]
+        return status not in TRANSPORT or plan['clock'][out - 1] and plan['start'][out - 1]
+
+    def remember(self, pair, message):
+        status, kind, channel = message[0], message[0] & 0xF0, message[0] & 0x0F
+        if status in (0xFA, 0xFB):
+            self.running.add(pair)
+        elif status == 0xFC:
+            self.running.discard(pair)
+        elif kind in (0x80, 0x90):
+            notes = self.notes.setdefault(pair, set())
+            (notes.add if kind == 0x90 and message[2] else notes.discard)((channel, message[1]))
+        elif kind == 0xB0 and message[1] == PEDAL:
+            pedals = self.pedals.setdefault(pair, set())
+            (pedals.add if message[2] >= 64 else pedals.discard)(channel)
+        elif kind == 0xB0 and message[1] in (120, 123):
+            self.notes[pair] = {note for note in self.notes.get(pair, ()) if note[0] != channel}
+
+    @staticmethod
+    def others(kept, pair):
+        """What other inputs still hold at the same output."""
+        return set().union(*(on for other, on in kept.items() if other != pair and other[1] == pair[1]))
+
+    def release(self, pair):
+        out = pair[1]
+        for channel, note in sorted(self.notes.get(pair, set()) - self.others(self.notes, pair)):
+            self.send(out, [0x80 | channel, note, 64])
+        for channel in sorted(self.pedals.get(pair, set()) - self.others(self.pedals, pair)):
+            self.send(out, [0xB0 | channel, PEDAL, 0])
+        self.notes.pop(pair, None)
+        self.pedals.pop(pair, None)
+        self.halt(pair)
+
+    def halt(self, pair):
+        """An output that gets no Stop any more would play on for ever."""
+        if pair in self.running:
+            self.running.discard(pair)
+            if not any(other[1] == pair[1] for other in self.running):
+                self.send(pair[1], STOP)
+
+    def change(self, plan):
+        def pairs(one):
+            return {(number, out) for number in NUMBERS for out in one['routes'][number - 1]} if one['on'] else set()
+        old, self.plan = self.plan, plan
+        for pair in sorted(pairs(old) - pairs(plan)):
+            self.release(pair)
+        for pair in sorted(self.running):
+            if not self.passes(plan, pair[1], STOP[0]):
+                self.halt(pair)
+
+
 class Lamps:
     """Which ports receive or send something, only while a page is open. Also knows whether the device is there."""
 
@@ -418,7 +665,7 @@ def host_ok(host):
         return False
 
 
-def handler(patchbay, lamps):
+def handler(patchbay, lamps, live=None):
     class Handler(BaseHTTPRequestHandler):
         def reply(self, status, body, kind='application/json'):
             body = body if type(body) is bytes else json.dumps(body).encode()
@@ -439,7 +686,7 @@ def handler(patchbay, lamps):
             elif self.path == '/state':
                 lamps.watch()
                 data = patchbay.snapshot()
-                self.reply(200, dict(data, present=lamps.present, lit=lamps.lit(), lit_out=lamps.lit_out(), settings=lamps.settings if lamps.present else None, error=data['error'] or lamps.error))
+                self.reply(200, dict(data, present=lamps.present, lit=lamps.lit(), lit_out=lamps.lit_out(), settings=lamps.settings if lamps.present else None, error=data['error'] or lamps.error, live=live and live.snapshot()))
             else:
                 self.reply(404, dict(error='Not found'))
 
@@ -462,6 +709,8 @@ def handler(patchbay, lamps):
                     patchbay.start(command['number'], command.get('routes'))
                 elif self.path == '/names':
                     patchbay.rename(command)
+                elif self.path == '/live' and live:
+                    live.set(command)
                 else:
                     return self.reply(404, dict(error='Not found'))
                 self.reply(200, dict(ok=True))
@@ -484,6 +733,8 @@ def main():
                         help='0.0.0.0 makes the page available to everyone on your network; there is no password')
     parser.add_argument('--control', metavar='NAME', help='part of the name of the control port, if it is not found by itself')
     parser.add_argument('--file', type=Path, default=folder / 'patchbay.json', help='where the programs and names are kept')
+    parser.add_argument('--no-live', action='store_true',
+                        help='leave out Live, for a computer where another program already passes MIDI on')
     parser.add_argument('--ports', action='store_true', help='show the MIDI inputs of this computer and stop')
     args = parser.parse_args()
     try:
@@ -495,9 +746,11 @@ def main():
         print('\n'.join(midi.names()) or 'No MIDI inputs')
         return
     patchbay = Patchbay(midi, args.file)
-    lamps = Lamps(midi, look=patchbay.look)
+    live = None if args.no_live else Live(midi, patchbay)
+    # Asking for the settings opens ports each time, which could hold up the clock.
+    lamps = Lamps(midi, look=lambda: patchbay.settings if live and live.on else patchbay.look())
     try:
-        server = ThreadingHTTPServer((args.listen, args.port), handler(patchbay, lamps))
+        server = ThreadingHTTPServer((args.listen, args.port), handler(patchbay, lamps, live))
     except OSError as exc:
         if exc.errno != errno.EADDRINUSE:
             raise
@@ -505,6 +758,9 @@ def main():
     stop = threading.Event()
     thread = threading.Thread(target=lamps.run, args=(stop,), daemon=True)
     thread.start()
+    if live:
+        sys.setswitchinterval(.001)  # The page may not hold up MIDI for long.
+        live.start()
     print(f'Open http://{"localhost" if args.listen == "127.0.0.1" else socket.gethostname() + ".local"}:{args.port}/   (Ctrl+C stops)', flush=True)
     try:
         server.serve_forever()
@@ -514,6 +770,8 @@ def main():
         stop.set()
         lamps.wake.set()
         thread.join(3)
+        if live:
+            live.stop()
 
 
 if __name__ == '__main__':

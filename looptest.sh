@@ -12,7 +12,7 @@ amidi -p "$BASE,$((IN - 1))" -d -t 2 > "$RESULT" &
 sleep 0.5
 NOTES=
 for i in $(seq 100); do NOTES+=$(printf '90 %02X 40 90 %02X 00 ' "$i" "$i"); done
-amidi -p "$BASE,$((UIT - 1))" -S "$NOTES" || { echo "NOT OK: sending failed"; exit 1; }
+amidi -p "$BASE,$((OUT - 1))" -S "$NOTES" || { echo "NOT OK: sending failed"; exit 1; }
 wait
 # Counts the notes in order. Clock and other realtime messages (F8 to FF) do not count, and
 # a status byte that is left out (running status) is not an error.

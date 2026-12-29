@@ -38,7 +38,7 @@ Use it at your own risk. Writing replaces what was in that program, so download 
 
 ## Patchbay editor
 
-After installing, the editor starts by itself with the computer. Choose **MIDISPORT 8x8/s patchbay** in the menu of the desktop, or open http://localhost:8808. It leaves MIDI alone until you open the page.
+After installing, the editor starts by itself with the computer. Choose **MIDISPORT 8x8/s patchbay** in the menu of the desktop, or open http://localhost:8808. It leaves MIDI alone until you open the page or turn on Live.
 
 On a Raspberry Pi without a screen, let it be opened from the other computers on your network, at `http://` + the name of the Pi + `.local:8808`. **There is no password:** everyone on your network can then write to the device.
 
@@ -52,9 +52,9 @@ The page reads the eight programs from the device by itself: when it opens and e
 
 1. Choose a program and click an input on the left. Its cables light up. Then click the outputs on the right that it should go to.
 2. **Write to device** stays grey until you change something. It writes only that program, then reads it back. A dot marks a program with changes that you did not write yet. Reload the page to forget those changes.
-3. **Download configuration** saves all eight programs and the port names in a file, to keep or to share.
+3. **Download configuration** saves all eight programs, the port names and the connections of Live in a file, to keep or to share.
 
-**Load configuration** puts a downloaded file back on the page. Nothing goes to the device until you write, one program at a time.
+**Load configuration** puts a downloaded file back on the page. Nothing goes to the device until you write, one program at a time. The connections of Live work at once if it is on.
 
 The lamps show signal while the page is open, and the connectors in the drawing turn yellow with them:
 
@@ -65,12 +65,27 @@ Without a computer attached, the device does its own routing and nothing can be 
 
 The programs work when the MIDISPORT is used without a computer. With a computer attached, that computer decides what goes where.
 
+### Live: a filter for clock and start/stop
+
+The programs in the device pass on everything or nothing. With **Live**, this computer passes MIDI from the inputs to the outputs itself, and can leave things out per output.
+
+1. Choose **Live**, next to the programs, and connect inputs to outputs. These connections are kept on the computer; the programs in the device stay as they are.
+2. Switch off **Clock** for an output that should not follow the tempo, or only **Start/stop** for one that should follow the tempo without starting. Without Clock there is no Start/stop either. Everything else always goes through.
+3. **Turn on**. Changes then work at once.
+
+Live goes on when the page is closed, and is on again when the editor starts, until you turn it off. When you take a cable away or turn it off, notes that are still on are ended. It needs Mode USB and a computer that stays on: without it, the device uses its own program again.
+
+Do not use Live next to another program that passes MIDI on to the same outputs: everything would arrive twice. Start the editor with `--no-live` on such a computer.
+
+New, and not yet measured on a real device. To measure how much later MIDI arrives, connect OUT 1 to IN 1 and OUT 2 to IN 2 with nothing else attached, turn Live off on the page, and run `python3 livetest.py`.
+
 Options, for `autostart.sh` and `patchbay.py`:
 
 | Option | Purpose |
 |---|---|
 | `--listen 0.0.0.0` | Open the page from another computer, for example with the editor on a Raspberry Pi. **There is no password:** everyone on your network can then write to the device |
 | `--port 8808` | Another port for the page |
+| `--no-live` | Leave out Live |
 | `--ports` | Show the names of the MIDI inputs and stop |
 | `--control NAME` | Part of the name of the control port, if it is not found by itself |
 | `--file PATH` | Where the programs and names are kept, normally `~/.config/midisport-8x8s/patchbay.json` |
