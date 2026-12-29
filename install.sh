@@ -31,4 +31,7 @@ fi
 sudo install -m 644 "$HERE/42-midisport-firmware.rules" "$RULE" || stop "the rule could not be installed"
 sudo udevadm control --reload || stop "udev could not load the rule"
 
+echo "=== Starting the patchbay editor with this computer"
+"$HERE/autostart.sh" || echo "  The firmware is installed, but the editor does not start by itself. You can start it with: python3 patchbay.py"
+
 echo "DONE. Unplug the USB cable of the MIDISPORT, plug it in again, wait 5 seconds and run: ./check.sh"

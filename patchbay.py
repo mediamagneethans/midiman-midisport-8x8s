@@ -10,6 +10,7 @@ Message format: https://alsa.opensrc.org/USBMidiDevices and
 https://github.com/bharatrajagopalan/midisport-patchbay-editor
 """
 import argparse
+import errno
 import ipaddress
 import json
 import os
@@ -495,7 +496,12 @@ def main():
         return
     patchbay = Patchbay(midi, args.file)
     lamps = Lamps(midi, look=patchbay.look)
-    server = ThreadingHTTPServer((args.listen, args.port), handler(patchbay, lamps))
+    try:
+        server = ThreadingHTTPServer((args.listen, args.port), handler(patchbay, lamps))
+    except OSError as exc:
+        if exc.errno != errno.EADDRINUSE:
+            raise
+        raise SystemExit(f'Port {args.port} is in use. The editor probably runs already: open http://localhost:{args.port}/')
     stop = threading.Event()
     thread = threading.Thread(target=lamps.run, args=(stop,), daemon=True)
     thread.start()

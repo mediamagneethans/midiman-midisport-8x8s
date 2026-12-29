@@ -38,11 +38,15 @@ Use it at your own risk. Writing replaces what was in that program, so download 
 
 ## Patchbay editor
 
+After installing, the editor starts by itself with the computer. Choose **MIDISPORT 8x8/s patchbay** in the menu of the desktop, or open http://localhost:8808. It leaves MIDI alone until you open the page.
+
+On a Raspberry Pi without a screen, let it be opened from the other computers on your network, at `http://` + the name of the Pi + `.local:8808`. **There is no password:** everyone on your network can then write to the device.
+
 ```
-python3 patchbay.py
+./autostart.sh --listen 0.0.0.0
 ```
 
-Open http://localhost:8808 on the same computer.
+Run `./autostart.sh` again after moving the folder or to change the options, `./autostart.sh --remove` to stop starting by itself. Without autostart: `python3 patchbay.py`.
 
 The page reads the eight programs from the device by itself: when it opens and each time you choose a program. The program that is chosen on the device itself has a green line, and the page follows when you choose another one there.
 
@@ -60,6 +64,8 @@ The lamps show signal while the page is open, and the connectors in the drawing 
 Without a computer attached, the device does its own routing and nothing can be shown.
 
 The programs work when the MIDISPORT is used without a computer. With a computer attached, that computer decides what goes where.
+
+Options, for `autostart.sh` and `patchbay.py`:
 
 | Option | Purpose |
 |---|---|

@@ -38,7 +38,7 @@ button{font:inherit;color:var(--text);cursor:pointer}button:disabled{opacity:.45
 </style>
 </head>
 <body><main>
-<header><h1><img src="/logo/midisport.svg" alt="MIDISPORT 8x8/s" width="263" height="24"> USB patchbay</h1><img src="/logo/midiman.svg" alt="Midiman" width="136" height="30"><div class="state"><i id="led" class="led"></i><span id="present">Connecting…</span></div></header>
+<header><h1><img src="logo/midisport.svg" alt="MIDISPORT 8x8/s" width="263" height="24"> USB patchbay</h1><img src="logo/midiman.svg" alt="Midiman" width="136" height="30"><div class="state"><i id="led" class="led"></i><span id="present">Connecting…</span></div></header>
 <section class="unit" id="front" aria-label="Front of the device"></section>
 <section class="unit" id="back" aria-label="Back of the device"></section>
 <p id="info" role="status"></p>
@@ -138,9 +138,9 @@ function show(){
   jacks.forEach(j=>j.classList.toggle('on',!!(j.dataset.way==='in'?s.lit:s.lit_out)?.[j.dataset.port-1]));
   for(const row of [outLamps,live.out])row.forEach((l,i)=>l.classList.toggle('on',!!s.lit_out?.[i]));
 }
-async function refresh(){const r=await fetch('/state',{cache:'no-store'});if(!r.ok)throw Error();state=await r.json();show()}
+async function refresh(){const r=await fetch('state',{cache:'no-store'});if(!r.ok)throw Object.assign(Error(),{told:(await r.json()).error});state=await r.json();show()}
 async function post(path,body={}){sending=true;note='';show();
-  try{const r=await fetch('/'+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}),d=await r.json();if(!r.ok)throw Error(d.error);await refresh();return true}
+  try{const r=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}),d=await r.json();if(!r.ok)throw Error(d.error);await refresh();return true}
   catch(e){note=e.message;return false}finally{sending=false;show()}}
 $('write').onclick=()=>post('write',{number:program(),routes:drafts[program()]});
 $('save').onclick=()=>{const data={programs:state.routes.map((r,i)=>drafts[i+1]||r),names:state.names},url=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'})),a=el('a');a.href=url;a.download='midisport-configuration.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),10000)};
@@ -152,5 +152,5 @@ $('file').onchange=async()=>{const file=$('file').files[0];$('file').value='';if
   data.programs.forEach((r,i)=>{drafts[i+1]=r});show();
   note=Object.keys(drafts).length?'':'The device already has these programs.';show()};
 // Reads by itself when the page opens, when the device comes back and with each choice of a program.
-async function poll(){try{await refresh();if(!state.present)unread=true;else if(unread&&!state.busy&&!sending){unread=false;await post('read')}}catch(e){if(state)state.present=false;note='';show();$('present').textContent='The program is not running'}setTimeout(poll,250)}poll();
+async function poll(){try{await refresh();if(!state.present)unread=true;else if(unread&&!state.busy&&!sending){unread=false;await post('read')}}catch(e){if(state)state.present=false;note='';show();$('present').textContent=e.told||'The program is not running'}setTimeout(poll,250)}poll();
 </script></body></html>
