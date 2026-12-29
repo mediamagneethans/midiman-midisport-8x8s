@@ -259,16 +259,23 @@ def no_names():
     return dict(inputs=[''] * 8, outputs=[''] * 8)
 
 
+CHANNELS = list(range(1, 17))
+
+
 def no_live():
-    return dict(on=False, routes=[[] for _ in NUMBERS], clock=[True] * 8, start=[True] * 8)
+    return dict(on=False, routes=[[] for _ in NUMBERS], clock=[True] * 8, start=[True] * 8, channels=[CHANNELS] * 8)
 
 
 def check_live(live):
+    if type(live) is dict:  # An earlier version had no channels.
+        live = {'channels': no_live()['channels'], **live}
     if type(live) is not dict or set(live) != set(no_live()) or type(live['on']) is not bool or any(
-            type(live[key]) is not list or len(live[key]) != 8 or any(type(one) is not bool for one in live[key]) for key in ('clock', 'start')):
+            type(live[key]) is not list or len(live[key]) != 8 or any(type(one) is not bool for one in live[key]) for key in ('clock', 'start')) or (
+            type(live['channels']) is not list or len(live['channels']) != 8 or any(
+                type(row) is not list or any(type(one) is not int or one not in CHANNELS for one in row) for row in live['channels'])):
         raise ValueError('Not a valid Live setting')
     check_routes(live['routes'])
-    return dict(live, routes=[sorted(set(outs)) for outs in live['routes']])
+    return dict(live, routes=[sorted(set(outs)) for outs in live['routes']], channels=[sorted(set(row)) for row in live['channels']])
 
 
 class Patchbay:
@@ -564,7 +571,9 @@ class Live:
     def passes(plan, out, status):
         if status in CLOCK:
             return plan['clock'][out - 1]
-        return status not in TRANSPORT or plan['clock'][out - 1] and plan['start'][out - 1]
+        if status in TRANSPORT:
+            return plan['clock'][out - 1] and plan['start'][out - 1]
+        return status >= 0xF0 or (status & 0x0F) + 1 in plan['channels'][out - 1]
 
     def remember(self, pair, message):
         status, kind, channel = message[0], message[0] & 0xF0, message[0] & 0x0F
@@ -587,14 +596,20 @@ class Live:
         return set().union(*(on for other, on in kept.items() if other != pair and other[1] == pair[1]))
 
     def release(self, pair):
-        out = pair[1]
-        for channel, note in sorted(self.notes.get(pair, set()) - self.others(self.notes, pair)):
-            self.send(out, [0x80 | channel, note, 64])
-        for channel in sorted(self.pedals.get(pair, set()) - self.others(self.pedals, pair)):
-            self.send(out, [0xB0 | channel, PEDAL, 0])
-        self.notes.pop(pair, None)
-        self.pedals.pop(pair, None)
+        self.end_notes(pair)
         self.halt(pair)
+
+    def end_notes(self, pair, channels=()):
+        """Ends what is on, except on these channels."""
+        out = pair[1]
+        notes = {note for note in self.notes.get(pair, ()) if note[0] + 1 not in channels}
+        pedals = {channel for channel in self.pedals.get(pair, ()) if channel + 1 not in channels}
+        for channel, note in sorted(notes - self.others(self.notes, pair)):
+            self.send(out, [0x80 | channel, note, 64])
+        for channel in sorted(pedals - self.others(self.pedals, pair)):
+            self.send(out, [0xB0 | channel, PEDAL, 0])
+        self.notes[pair] = self.notes.get(pair, set()) - notes
+        self.pedals[pair] = self.pedals.get(pair, set()) - pedals
 
     def halt(self, pair):
         """An output that gets no Stop any more would play on for ever."""
@@ -609,6 +624,8 @@ class Live:
         old, self.plan = self.plan, plan
         for pair in sorted(pairs(old) - pairs(plan)):
             self.release(pair)
+        for pair in sorted({*self.notes, *self.pedals}):
+            self.end_notes(pair, plan['channels'][pair[1] - 1])
         for pair in sorted(self.running):
             if not self.passes(plan, pair[1], STOP[0]):
                 self.halt(pair)

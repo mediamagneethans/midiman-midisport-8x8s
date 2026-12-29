@@ -5,7 +5,7 @@ MIDISPORT 8x8/s is a 19-inch rack USB to MIDI-interface (8 DIN in / 8 DIN out, 1
 This interface keeps the hardware patchbay useful, now that its software no longer runs on current computers:
 
 - **A patchbay editor in your browser.** Reads the eight programs that the device uses without a computer, lets you change them by clicking, writes them and checks the result.
-- **Live routing with filters.** The computer passes MIDI on itself, with a switch for clock and one for start/stop at each output. The device cannot do that alone.
+- **Live routing with filters.** The computer passes MIDI on itself, with a filter for MIDI channels, clock and start/stop at each output. The device cannot do that alone.
 - **An installer for Debian and Raspberry Pi OS.** Loads the firmware when you plug the device in, so that Linux sees 8 MIDI inputs and 8 MIDI outputs.
 
 ![The patchbay editor](docs/patchbay.png)
@@ -85,21 +85,22 @@ Without a computer attached, the device does its own routing and nothing can be 
 
 The programs work when the MIDISPORT is used without a computer. With a computer attached, that computer decides what goes where.
 
-### Live: a filter for clock and start/stop
+### Live: filters for channels, clock and start/stop
 
 ![Live, with the switches at the outputs](docs/live.png)
 
 The programs in the device pass on everything or nothing. With **Live**, this computer passes MIDI from the inputs to the outputs itself, and can leave things out per output.
 
-1. Choose **Live**, next to the programs, and connect inputs to outputs. These connections are kept on the computer; the programs in the device stay as they are.
-2. Switch off **Clock** for an output that should not follow the tempo, or only **Start/stop** for one that should follow the tempo without starting. Without Clock there is no Start/stop either. Everything else always goes through.
-3. **Turn on**. Changes then work at once.
+1. Choose **Live on this computer**, next to **Programs in the device**, and connect inputs to outputs. These connections are kept on the computer; the programs in the device stay as they are.
+2. Switch off **Clock** for an output that should not follow the tempo, or only **Start/stop** for one that should follow the tempo without starting. Without Clock there is no Start/stop either.
+3. Click **All channels** at an output to choose which of the 16 MIDI channels go there, for example only channel 10 for a drum machine. SysEx has no channel and always goes through.
+4. **Start Live**. Changes then work at once. **Stop Live** ends it.
 
 Live goes on when the page is closed, and is on again when the editor starts, until you turn it off. When you take a cable away or turn it off, notes that are still on are ended. It needs Mode USB and a computer that stays on: without it, the device uses its own program again.
 
 Do not use Live next to another program that passes MIDI on to the same outputs: everything would arrive twice. Start the editor with `--no-live` on such a computer.
 
-On a Raspberry Pi 4, all 1202 messages of the test arrived in order, about 2 ms later as a rule and 3 ms in 99 of 100. Two right after the start were 12 ms late, none after that. To measure it on your computer, connect OUT 1 to IN 1 and OUT 2 to IN 2 with nothing else attached, turn Live off on the page, and run `python3 livetest.py`.
+On a Raspberry Pi 4, all 1202 messages of the test arrived in order, about 2 ms later as a rule and 3 ms in 99 of 100. Two right after the start were 12 ms late, none after that. To measure it on your computer, connect OUT 1 to IN 1 and OUT 2 to IN 2 with nothing else attached, stop Live on the page, and run `python3 livetest.py`.
 
 Options, for `autostart.sh` and `patchbay.py`:
 

@@ -333,7 +333,7 @@ class PortTests(unittest.TestCase):
 def plan(on=True, clock=(), start=(), **routes):
     """Input n to outputs: n1=[2, 3]. clock and start: the outputs where they are off."""
     return dict(on=on, routes=[routes.get(f'n{n}', []) for n in range(1, 9)],
-                clock=[n not in clock for n in range(1, 9)], start=[n not in start for n in range(1, 9)])
+                clock=[n not in clock for n in range(1, 9)], start=[n not in start for n in range(1, 9)], channels=no_live()['channels'])
 
 
 class LiveTests(Base):
@@ -367,6 +367,18 @@ class LiveTests(Base):
         self.assertEqual(self.after(plan(n1=[1, 2, 3], clock=[2], start=[2, 3]), *song),
                          [(1, 0xFA), (1, 0xF8), (3, 0xF8), (1, 0xF2, 0, 0), (1, 0xFB), (1, 0xC0, 3), (2, 0xC0, 3), (3, 0xC0, 3), (1, 0xFC)])
         self.assertEqual(self.after(plan(n1=[2], clock=[2]), *song), [(2, 0xC0, 3)])  # No clock is no Start either.
+
+    def test_the_channels(self):
+        only = no_live()['channels']
+        only = [only[0], [1, 10], [], *only[3:]]
+        one = dict(plan(n1=[1, 2, 3], n4=[2]), channels=only)
+        self.assertEqual(self.after(one, (1, 0x91, 60, 9), (1, 0x99, 36, 9), (1, 0xF8), (1, 0xF0, 1, 0xF7)),
+                         [(1, 0x91, 60, 9), (1, 0x99, 36, 9), (2, 0x99, 36, 9), (1, 0xF8), (2, 0xF8), (3, 0xF8),
+                          (1, 0xF0, 1, 0xF7), (2, 0xF0, 1, 0xF7), (3, 0xF0, 1, 0xF7)])
+        self.after((4, 0x99, 36, 9), (1, 0x90, 60, 9), (1, 0xB9, 64, 127))
+        # A channel that is switched off ends its notes once, and only those.
+        self.assertEqual(self.after(dict(one, channels=[only[0], [1], *only[2:]])), [(2, 0xB9, 64, 0), (2, 0x89, 36, 64)])
+        self.assertEqual(self.after((1, 0x89, 36, 0), (1, 0x80, 60, 0)), [(1, 0x89, 36, 0), (1, 0x80, 60, 0), (2, 0x80, 60, 0)])
 
     def test_no_hanging_notes(self):
         self.after(plan(n1=[2, 3], n4=[2]), (1, 0x93, 60, 9), (1, 0x93, 61, 9), (1, 0x83, 61, 0), (1, 0x93, 62, 9), (1, 0x93, 62, 0),
@@ -403,11 +415,14 @@ class LiveTests(Base):
         bay.rename(dict(patchbay.no_names(), inputs=['a'] * 8))
         bay.set_live(plan(n1=[3, 2]))
         self.assertEqual(self.bay(Device()).live, plan(n1=[2, 3]))
-        for wrong in (None, {}, dict(no_live(), on=1), dict(no_live(), clock=[True]), dict(no_live(), routes=[[9]] * 8), dict(no_live(), more=1)):
+        for wrong in (None, {}, dict(no_live(), on=1), dict(no_live(), clock=[True]), dict(no_live(), routes=[[9]] * 8), dict(no_live(), more=1), dict(no_live(), channels=[[0]] * 8), dict(no_live(), channels=[[True]] * 8), dict(no_live(), channels=[[1]])):
             with self.assertRaises(ValueError):
                 bay.set_live(wrong)
         data = json.loads(self.path.read_text())
-        del data['live']  # As written by an earlier version.
+        del data['live']['channels']  # As written by an earlier version, and by the one before that.
+        self.path.write_text(json.dumps(data))
+        self.assertEqual(self.bay(Device()).live, plan(n1=[2, 3]))
+        del data['live']
         self.path.write_text(json.dumps(data))
         old = self.bay(Device())
         self.assertEqual((old.live, old.names['inputs'][0], old.error), (no_live(), 'a', None))

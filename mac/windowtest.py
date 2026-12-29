@@ -66,7 +66,7 @@ def steps(one):
         editor.live.set(dict(patchbay.no_live(), on=True, clock=[False] * 8, routes=[[2, 5]] + [[] for _ in range(7)]))
         until('Live is ready', lambda: editor.live.ready)
         until('the Mac stays awake for Live', lambda: one.awake)
-        main('script:', "[...document.querySelectorAll('button')].find(b=>b.textContent==='Live').click();null")
+        main('script:', "$('live').click();null")
         picture('live.png')
         main('shut:')
         time.sleep(2)

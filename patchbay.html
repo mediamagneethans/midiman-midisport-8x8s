@@ -27,7 +27,7 @@ button{font:inherit;color:var(--text);cursor:pointer}button:disabled{opacity:.45
 .bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px}.bar .space{flex:1}.bar button{min-width:44px;min-height:44px;padding:0 14px;background:#2e3135;border:1px solid var(--edge);border-radius:6px}
 #programs{display:flex;flex-wrap:wrap;align-items:center;gap:4px}#programs span{margin-right:4px}#programs button{position:relative;min-width:40px;padding:0}#programs button[aria-pressed=true]{background:#50545b;border-color:var(--text)}
 #programs button.changed::after{content:"";position:absolute;top:5px;right:5px;width:7px;height:7px;border-radius:50%;background:var(--on)}#programs button.used::before{content:"";position:absolute;bottom:5px;left:9px;right:9px;height:3px;border-radius:2px;background:var(--ok)}.bar button.lit{color:#1d1a12;background:var(--on);border-color:var(--on)}
-#status{min-height:42px;margin:4px 0;display:flex;align-items:center}
+#status{flex:1 1 240px;min-height:42px;margin:0;display:flex;align-items:center}
 .routes{display:grid;grid-template-columns:minmax(0,220px) minmax(80px,1fr) minmax(0,220px)}.side{display:grid;grid-auto-rows:50px}
 .port{display:flex;align-items:center;gap:8px}.port input{flex:1;width:0;min-width:0;height:34px;padding:0 6px;font:inherit;font-size:14px;color:var(--text);background:var(--bg);border:1px solid var(--edge);border-radius:4px}.outs .port input{text-align:left}
 .jack{flex:none;width:44px;height:44px;padding:0;background:none;border:0;border-radius:50%}.jack svg{display:block}.jack text{fill:var(--text);font-size:13px;font-weight:600;text-anchor:middle}
@@ -35,10 +35,16 @@ button{font:inherit;color:var(--text);cursor:pointer}button:disabled{opacity:.45
 #cables{width:100%;height:400px;display:block}#cables path{fill:none;stroke-width:3;opacity:.35;vector-effect:non-scaling-stroke}#cables path.chosen{stroke-width:6;opacity:1}
 /* Live: a filter for each output, next to it or below on a narrow page */
 .filters{display:grid;grid-template-columns:minmax(0,1fr);grid-auto-rows:50px}#programs .wide{padding:0 12px}.filter{display:flex;min-width:0;align-items:center;gap:6px}.filter span{display:none}.filter button{min-height:44px;padding:0 10px;font-size:13px;white-space:nowrap;color:var(--muted);background:none;border:1px solid var(--edge);border-radius:6px}.filter button[aria-pressed=true]{color:var(--text);background:#50545b;border-color:var(--muted)}
-.live .routes{grid-template-columns:minmax(0,220px) minmax(80px,1fr) minmax(0,220px) auto}.live .filters{margin-left:12px}#write,#power{width:140px}#power[aria-pressed=true]{border-color:var(--ok)}[hidden]{display:none!important}
-@media(max-width:900px){.live .routes{grid-template-columns:minmax(0,220px) minmax(80px,1fr) minmax(0,220px)}.live .filters{grid-column:1/-1;margin:12px 0 0}.filter span{display:block;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}}
+.live .routes,.live .heads{grid-template-columns:minmax(0,220px) minmax(80px,1fr) minmax(0,220px) 300px}.live .filters,.live .heads>:last-child{margin-left:12px}#write,#power{width:140px}.bar #power{color:#10231a;font-weight:600;background:var(--ok);border-color:var(--ok)}.bar #power[aria-pressed=true]{color:var(--text);background:#50545b;border-color:var(--text)}
+.filter .channels{width:118px;padding:0 6px;overflow:hidden;text-overflow:ellipsis}
+/* Who passes MIDI on, and which cable you are working on */
+#views{display:flex;border:1px solid var(--edge);border-radius:7px;overflow:hidden}.bar #views button{display:flex;align-items:center;gap:8px;border:0;border-radius:0;background:none;color:var(--muted)}.bar #views button[aria-pressed=true]{color:var(--text);background:#50545b;font-weight:600}
+#about{min-height:21px;margin:8px 0;color:var(--muted)}#cable{display:flex;flex-wrap:wrap;align-items:center;gap:0 12px;min-height:44px;margin:8px 0;padding:4px 12px;background:var(--bg);border-left:3px solid var(--cable);border-radius:4px}#cable b{min-width:0;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#cable span{color:var(--muted);font-size:13px}
+.heads{display:grid;grid-template-columns:minmax(0,220px) minmax(80px,1fr) minmax(0,220px);margin-top:8px;font-size:13px;color:var(--muted)}.heads>:first-child{text-align:right}
+dialog{max-width:340px;padding:16px;color:var(--text);background:var(--panel);border:1px solid var(--edge);border-radius:8px}dialog::backdrop{background:#000a}dialog h2{margin:0 0 4px;font-size:16px}dialog p{margin:0 0 12px;font-size:13px;color:var(--muted)}#sixteen{display:grid;grid-template-columns:repeat(8,1fr);gap:4px;margin-bottom:12px}dialog button{min-height:44px;padding:0 12px;background:#2e3135;border:1px solid var(--edge);border-radius:6px}#sixteen button{padding:0;color:var(--muted);background:none}#sixteen button[aria-pressed=true]{color:#1d1a12;background:var(--on);border-color:var(--on)}dialog .bar{flex-wrap:nowrap}[hidden]{display:none!important}
+@media(max-width:900px){.live .heads>:last-child{display:none}.live .routes,.live .heads{grid-template-columns:minmax(0,220px) minmax(80px,1fr) minmax(0,220px)}.live .filters{grid-column:1/-1;margin:12px 0 0}.filter span{display:block;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}}
 .note{margin:12px 0 0;font-size:13px;color:var(--muted)}
-@media(max-width:600px){.unit{padding:6px}.port{gap:4px}.port input{padding:0 4px;font-size:13px}.part{padding:4px 3px;min-width:36px}#info{min-height:92px}#status{min-height:48px}.routes,.live .routes{grid-template-columns:minmax(0,1fr) 84px minmax(0,1fr)}}
+@media(max-width:600px){.unit{padding:6px}.port{gap:4px}.port input{padding:0 4px;font-size:13px}.part{padding:4px 3px;min-width:36px}#info{min-height:92px}#status{min-height:48px}#about{min-height:84px}#cable{min-height:72px}.filter{gap:4px}.filter button{padding:0 6px}.filter .channels{width:92px}.heads,.live .heads,.routes,.live .routes{grid-template-columns:minmax(0,1fr) 84px minmax(0,1fr)}}
 </style>
 </head>
 <body><main>
@@ -47,16 +53,20 @@ button{font:inherit;color:var(--text);cursor:pointer}button:disabled{opacity:.45
 <section class="unit" id="back" aria-label="Back of the device"></section>
 <p id="info" role="status"></p>
 <section class="patch" id="patch" aria-label="Patchbay">
-<div class="bar"><div id="programs"><span>Program</span></div><button id="write" type="button" title="Writes only this program and reads it back">Write to device</button><button id="power" type="button" aria-pressed="false" title="This computer passes MIDI on, also when the page is closed" hidden>Turn on</button><span class="space"></span><button id="save" type="button" title="All eight programs as shown, the names and Live">Download configuration</button><button id="load" type="button" title="Puts the programs of a file on the page; write them afterwards">Load configuration</button><input id="file" type="file" accept=".json,application/json" hidden></div>
-<p id="status" role="status"></p>
+<div class="bar"><div id="views"><button id="device" type="button">Programs in the device</button><button id="live" type="button" hidden><i class="led"></i>Live on this computer</button></div><span class="space"></span><button id="save" type="button" title="All eight programs as shown, the names and Live">Download configuration</button><button id="load" type="button" title="Puts the programs of a file on the page; write them afterwards">Load configuration</button><input id="file" type="file" accept=".json,application/json" hidden></div>
+<p id="about"></p>
+<div class="bar"><div id="programs"><span>Program</span></div><button id="write" type="button" title="Writes only this program and reads it back">Write to device</button><button id="power" type="button" aria-pressed="false" hidden>Start Live</button><p id="status" role="status"></p></div>
+<p id="cable"></p>
+<div class="heads"><span>From MIDI In</span><span></span><span>To MIDI Out</span><span id="passes" hidden>What this output lets through</span></div>
 <div class="routes"><div id="ins" class="side"></div><svg id="cables" viewBox="0 0 100 400" preserveAspectRatio="none" aria-hidden="true"></svg><div id="outs" class="side outs"></div><div id="filters" class="filters" hidden></div></div>
 </section>
-<p class="note">The device uses its programs when it works without a computer. With Live, this computer passes MIDI on. Not an official product of Midiman or M-Audio; the logos belong to their owner.</p>
+<p class="note">Not an official product of Midiman or M-Audio; the logos belong to their owner.</p>
+<dialog id="pick" aria-labelledby="pickname"><h2 id="pickname"></h2><p>Only the lit channels go to this output. Clock, Start/stop and SysEx have no channel.</p><div id="sixteen"></div><div class="bar"><button id="all" type="button">All</button><button id="none" type="button">None</button><span class="space"></span><button id="done" type="button">Done</button></div></dialog>
 </main>
 <script>
 const $=id=>document.getElementById(id),drafts={},ins=[],outs=[],inLamps=[],outLamps=[],fields={inputs:[],outputs:[]};
 const COLOURS=['#f2bf5e','#6fb7ff','#ff7d6e','#c79bff','#4fd6cf','#ff9ed2','#d6e36a','#d9d9d9'],ROW=50;
-let state=null,note='',sending=false,number=1,input=0,unread=true,used=null,liveView=false;
+let state=null,note='',sending=false,number=1,input=0,unread=true,used=null,liveView=null,picked=0;
 const el=(tag,text='',cls='')=>{const e=document.createElement(tag);e.textContent=text;e.className=cls;return e};
 const same=(a,b)=>!!a&&!!b&&a.every((outs,i)=>outs.length===b[i].length&&outs.every(o=>b[i].includes(o)));
 const valid=r=>Array.isArray(r)&&r.length===8&&r.every(outs=>Array.isArray(outs)&&new Set(outs).size===outs.length&&outs.every(o=>Number.isInteger(o)&&o>0&&o<9));
@@ -109,13 +119,18 @@ const jacks=document.querySelectorAll('.plugged');
 $('info').textContent='Click a part of the device to see what it does. A hollow lamp is one that the device tells nothing about.';
 
 function field(kind,i,text){const f=el('input');f.placeholder='name';f.setAttribute('aria-label',text+' name');f.onchange=()=>post('names',{inputs:fields.inputs.map(x=>x.value),outputs:fields.outputs.map(x=>x.value)});fields[kind][i]=f;return f}
-const programs=Array.from({length:8},(_,i)=>{const b=el('button',i+1);b.type='button';b.setAttribute('aria-label','Program '+(i+1));b.onclick=()=>{number=i+1;liveView=false;note='';unread=true;show()};$('programs').append(b);return b});
-const liveButton=el('button','Live','wide');liveButton.type='button';liveButton.hidden=true;liveButton.onclick=()=>{liveView=true;note='';show()};$('programs').append(liveButton);
+const programs=Array.from({length:8},(_,i)=>{const b=el('button',i+1);b.type='button';b.setAttribute('aria-label','Program '+(i+1));b.onclick=()=>{number=i+1;note='';unread=true;show()};$('programs').append(b);return b});
+$('device').onclick=()=>{liveView=false;note='';show()};$('live').onclick=()=>{liveView=true;note='';show()};
 // Every change to Live is kept and works at once.
-function setLive(change){const {on,routes,clock,start}=state.live,plan={on,routes,clock,start,...change};Object.assign(state.live,plan);return post('live',plan)}
+function setLive(change){const {on,routes,clock,start,channels}=state.live,plan={on,routes,clock,start,channels,...change};Object.assign(state.live,plan);return post('live',plan)}
 const flip=(list,i)=>list.map((x,at)=>at===i?!x:x);
-const filters=Array.from({length:8},(_,i)=>{const row=el('div','','filter'),name=el('span'),clock=el('button','Clock'),start=el('button','Start/stop');clock.type=start.type='button';clock.setAttribute('aria-label','Clock to output '+(i+1));start.setAttribute('aria-label','Start and stop to output '+(i+1));
-  clock.onclick=()=>setLive({clock:flip(state.live.clock,i)});start.onclick=()=>setLive({start:flip(state.live.start,i)});row.append(name,clock,start);$('filters').append(row);return{name,clock,start}});
+const filters=Array.from({length:8},(_,i)=>{const row=el('div','','filter'),name=el('span'),channels=el('button','','channels'),clock=el('button','Clock'),start=el('button','Start/stop');channels.type=clock.type=start.type='button';channels.onclick=()=>{picked=i;show();$('pick').showModal()};clock.setAttribute('aria-label','Clock to output '+(i+1));start.setAttribute('aria-label','Start and stop to output '+(i+1));
+  clock.onclick=()=>setLive({clock:flip(state.live.clock,i)});start.onclick=()=>setLive({start:flip(state.live.start,i)});row.append(name,channels,clock,start);$('filters').append(row);return{name,channels,clock,start}});
+// The channels of one output: all, none or a choice.
+const ALL=Array.from({length:16},(_,i)=>i+1),setChannels=list=>setLive({channels:state.live.channels.map((x,at)=>at===picked?list:x)});
+const channelText=list=>list.length===16?'All channels':!list.length?'No channels':list.length>3?list.length+' channels':'Ch '+list.join(', ');
+const sixteen=ALL.map(n=>{const b=el('button',n);b.type='button';b.setAttribute('aria-label','Channel '+n);b.onclick=()=>{const now=state.live.channels[picked];setChannels(now.includes(n)?now.filter(x=>x!==n):[...now,n].sort((a,b)=>a-b))};$('sixteen').append(b);return b});
+$('all').onclick=()=>setChannels(ALL);$('none').onclick=()=>setChannels([]);$('done').onclick=()=>$('pick').close();
 $('power').onclick=()=>setLive({on:!state.live.on});
 function port(i){const b=el('button','','jack');b.type='button';b.innerHTML=din(44,i+1);return b}
 for(let i=0;i<8;i++){
@@ -130,26 +145,31 @@ function draw(routes){
 const turned=(now,i,out)=>now.map((outs,at)=>at!==i?outs:outs.includes(out)?outs.filter(o=>o!==out):[...outs,out]);
 function toggle(i,out){if(liveView)return void setLive({routes:turned(state.live.routes,i,out)});const n=program(),now=drafts[n]||state?.routes?.[n-1];if(!now)return;drafts[n]=turned(now,i,out);note='';show()}
 function liveText(s,l){
-  if(!l.on)return 'Off. Connect inputs to outputs, then turn it on: this computer passes MIDI on instead of the device.';
+  if(!l.on)return l.routes.some(r=>r.length)?'Off. Nothing passes until you start Live.':'Off. Make the connections below, then start Live.';
   if(l.error)return 'Live does not work: '+l.error;
-  if(!l.ready)return s.present?'Starting…':'On, but the MIDISPORT is not found.';
-  return l.double.length?'Output '+l.double.join(', ')+' gets clock from more than one input. Leave one connected, or switch Clock off.':'On, also when this page is closed. Changes work at once.'}
+  if(!l.ready)return s.present?'Starting…':'Started, but the MIDISPORT is not found.';
+  return l.double.length?'Output '+l.double.join(', ')+' gets clock from more than one input. Leave one connected, or switch Clock off.':'Live is running. Changes work at once.'}
+const called=(s,kind,i)=>(kind==='inputs'?'In ':'Out ')+(i+1)+(s.names[kind][i]?' ('+s.names[kind][i]+')':'');
 function show(){
   const s=state,n=program();if(!s)return;
   if(s.routes)for(let k=1;k<9;k++)if(drafts[k]&&same(drafts[k],s.routes[k-1]))delete drafts[k];
   // Follows a program that is chosen on the device itself.
   const now=s.settings?.program??null;if(now&&now!==used){used=now;number=now;unread=true;return show()}
-  const l=s.live;if(!l)liveView=false;
+  const l=s.live;if(!l)liveView=false;else liveView??=l.on;
   const kept=s.routes?.[n-1],draft=drafts[n],routes=liveView?l.routes:draft||kept,free=s.present&&!s.busy&&!sending,open=Object.keys(drafts);
   $('led').className='led'+(s.present?' on':'');$('present').textContent=s.present?'Connected':'Not connected';
   usbPart.classList.toggle('on',s.present);
   programs.forEach((b,i)=>{b.setAttribute('aria-pressed',!liveView&&i+1===n);b.classList.toggle('changed',!!drafts[i+1]);b.classList.toggle('used',i+1===now);b.title=i+1===now?'Chosen on the device':''});
-  liveButton.hidden=!l;liveButton.setAttribute('aria-pressed',liveView);liveButton.classList.toggle('used',!!l?.on);liveButton.title=l?.on?'On: this computer passes MIDI on':'';
-  $('patch').classList.toggle('live',liveView);$('write').hidden=liveView;$('power').hidden=$('filters').hidden=!liveView;
-  if(liveView){$('power').textContent=l.on?'Turn off':'Turn on';$('power').setAttribute('aria-pressed',l.on);
-    filters.forEach((f,i)=>{f.name.textContent='Out '+(i+1)+(s.names.outputs[i]?' · '+s.names.outputs[i]:'');f.clock.setAttribute('aria-pressed',l.clock[i]);f.start.setAttribute('aria-pressed',l.clock[i]&&l.start[i]);f.start.disabled=!l.clock[i]})}
+  $('live').hidden=!l;$('live').setAttribute('aria-pressed',liveView);$('device').setAttribute('aria-pressed',!liveView);$('live').firstChild.classList.toggle('on',!!l?.on&&l.ready);$('live').title=l?.on?'Live is running':'Live is off';
+  $('about').textContent=liveView?'This computer passes MIDI on, with filters that the device does not have. Leave the computer on; the page may be closed.':'The device passes MIDI on by itself, without a computer. It keeps eight programs of connections; hold Reset to choose one.';
+  $('patch').classList.toggle('live',liveView);$('write').hidden=$('programs').hidden=liveView;$('power').hidden=$('filters').hidden=$('passes').hidden=!liveView;
+  if(liveView){$('power').textContent=l.on?'Stop Live':'Start Live';$('power').setAttribute('aria-pressed',l.on);
+    $('pickname').textContent='Channels to '+called(s,'outputs',picked);sixteen.forEach((b,i)=>b.setAttribute('aria-pressed',l.channels[picked].includes(i+1)));
+    filters.forEach((f,i)=>{f.name.textContent=called(s,'outputs',i);const text=channelText(l.channels[i]);f.channels.textContent=text;f.channels.setAttribute('aria-label',text+' to output '+(i+1));f.channels.setAttribute('aria-pressed',!!l.channels[i].length);f.clock.setAttribute('aria-pressed',l.clock[i]);f.start.setAttribute('aria-pressed',l.clock[i]&&l.start[i]);f.start.disabled=!l.clock[i]})}
   $('write').disabled=!free||!draft||!kept;$('write').classList.toggle('lit',!!draft);$('save').disabled=!s.routes;$('load').disabled=!s.routes;
-  $('status').textContent=note||(liveView?liveText(s,l):s.busy==='write'?'Writing…':s.busy?'Reading…':s.error||(!s.present?'Not found. Connect the MIDISPORT, switch it on and set Mode to USB.':!s.routes?'Reading…':open.length?'Changed, not written yet: program '+open.join(', '):s.written===n?'Written and checked.':'Click an input on the left, then the outputs it should go to.'));
+  $('status').textContent=note||(liveView?liveText(s,l):s.busy==='write'?'Writing…':s.busy?'Reading…':s.error||(!s.present?'Not found. Connect the MIDISPORT, switch it on and set Mode to USB.':!s.routes?'Reading…':open.length?'Changed, not written yet: program '+open.join(', '):s.written===n?'Written and checked.':'The same as in the device.'));
+  const to=[...(routes?.[input]||[])].sort((a,b)=>a-b),where=el('b',(liveView?'Live':'Program '+n)+': '+called(s,'inputs',input)+(to.length?' goes to '+(to.length<4?to.map(o=>called(s,'outputs',o-1)):['Out '+to[0],...to.slice(1)]).join(', '):' goes nowhere yet'));
+  $('cable').style.setProperty('--cable',COLOURS[input]);if($('cable').firstChild?.textContent!==where.textContent)$('cable').replaceChildren(where,el('span','Click an input to choose it, then an output to connect or disconnect it.'));
   ins.forEach((b,i)=>{b.disabled=!routes;b.setAttribute('aria-pressed',!!routes&&i===input)});
   outs.forEach((b,o)=>{const on=!!routes?.[input].includes(o+1);b.disabled=!routes;b.style.setProperty('--cable',COLOURS[input]);b.setAttribute('aria-pressed',on);b.setAttribute('aria-label','Input '+(input+1)+' to output '+(o+1))});
   draw(routes);
@@ -166,14 +186,14 @@ async function post(path,body={}){sending=true;note='';show();
   catch(e){note=e.message;return false}finally{sending=false;show()}}
 $('write').onclick=()=>post('write',{number:program(),routes:drafts[program()]});
 const app=window.webkit?.messageHandlers?.patchbay;  // In the Mac app, that saves and opens files itself.
-$('save').onclick=()=>{const data={programs:state.routes.map((r,i)=>drafts[i+1]||r),names:state.names,...(state.live&&{live:{routes:state.live.routes,clock:state.live.clock,start:state.live.start}})},text=JSON.stringify(data,null,2);if(app)return app.postMessage({save:text});const url=URL.createObjectURL(new Blob([text],{type:'application/json'})),a=el('a');a.href=url;a.download='midisport-configuration.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),10000)};
+$('save').onclick=()=>{const data={programs:state.routes.map((r,i)=>drafts[i+1]||r),names:state.names,...(state.live&&{live:{routes:state.live.routes,clock:state.live.clock,start:state.live.start,channels:state.live.channels}})},text=JSON.stringify(data,null,2);if(app)return app.postMessage({save:text});const url=URL.createObjectURL(new Blob([text],{type:'application/json'})),a=el('a');a.href=url;a.download='midisport-configuration.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),10000)};
 $('load').onclick=()=>app?app.postMessage({load:true}):$('file').click();
 $('file').onchange=async()=>{const file=$('file').files[0];$('file').value='';if(file)load(await file.text())};
 async function load(text){
   let data;try{data=JSON.parse(text)}catch(e){}
   if(!Array.isArray(data?.programs)||data.programs.length!==8||!data.programs.every(valid)){note='This is not a configuration file';return show()}
   if(data.names&&!await post('names',data.names))return;
-  if(data.live&&state.live&&!await setLive({routes:data.live.routes,clock:data.live.clock,start:data.live.start}))return;
+  if(data.live&&state.live&&!await setLive({routes:data.live.routes,clock:data.live.clock,start:data.live.start,channels:data.live.channels??Array(8).fill(ALL)}))return;
   data.programs.forEach((r,i)=>{drafts[i+1]=r});show();
   note=Object.keys(drafts).length?'':'The device already has these programs.';show()};
 // While Live is on it does not read again: that could hold up MIDI.
