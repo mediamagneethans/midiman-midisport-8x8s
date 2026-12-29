@@ -7,7 +7,6 @@ import time
 import unittest
 import urllib.error
 import urllib.request
-from http.server import ThreadingHTTPServer
 from pathlib import Path
 from unittest.mock import patch
 
@@ -458,7 +457,7 @@ class PageTests(Base):
         super().setUp()
         self.device = Device()
         self.patchbay = self.bay(self.device)
-        self.server = ThreadingHTTPServer(('127.0.0.1', 0), patchbay.handler(self.patchbay, Lamps(self.device)))
+        self.server = patchbay.Server(('127.0.0.1', 0), patchbay.handler(self.patchbay, Lamps(self.device)))
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
         self.addCleanup(self.server.server_close)
         self.addCleanup(self.server.shutdown)

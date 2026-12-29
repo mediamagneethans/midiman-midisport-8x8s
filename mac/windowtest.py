@@ -92,6 +92,7 @@ def shut_(self, _):
 
 Tested.shut_ = shut_
 PICTURES.mkdir(exist_ok=True)
+subprocess.run(['/usr/sbin/screencapture', '-x', str(PICTURES / 'before.png')], check=False)   # Without us.
 device = test_usbmidi.Device()
 patchbay.system_midi = lambda control=None: usbmidi.UsbMidi(lambda: [device], lambda one: None, test_usbmidi.Pipes)
 patchbay.Editor.__init__.__defaults__ = (Path(tempfile.mkdtemp()) / 'patchbay.json', *patchbay.Editor.__init__.__defaults__[1:])
