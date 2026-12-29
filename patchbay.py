@@ -263,14 +263,14 @@ CHANNELS = list(range(1, 17))
 
 
 def no_live():
-    return dict(on=False, routes=[[] for _ in NUMBERS], clock=[True] * 8, start=[True] * 8, channels=[CHANNELS] * 8)
+    return dict(on=False, routes=[[] for _ in NUMBERS], clock=[True] * 8, start=[True] * 8, program=[True] * 8, channels=[CHANNELS] * 8)
 
 
 def check_live(live):
-    if type(live) is dict:  # An earlier version had no channels.
-        live = {'channels': no_live()['channels'], **live}
+    if type(live) is dict:  # Earlier versions had no channels and no program changes.
+        live = {'channels': no_live()['channels'], 'program': no_live()['program'], **live}
     if type(live) is not dict or set(live) != set(no_live()) or type(live['on']) is not bool or any(
-            type(live[key]) is not list or len(live[key]) != 8 or any(type(one) is not bool for one in live[key]) for key in ('clock', 'start')) or (
+            type(live[key]) is not list or len(live[key]) != 8 or any(type(one) is not bool for one in live[key]) for key in ('clock', 'start', 'program')) or (
             type(live['channels']) is not list or len(live['channels']) != 8 or any(
                 type(row) is not list or any(type(one) is not int or one not in CHANNELS for one in row) for row in live['channels'])):
         raise ValueError('Not a valid setting for USB routing')
@@ -445,6 +445,7 @@ class Patchbay:
 CLOCK = (0xF8, 0xF9)                     # The tempo.
 TRANSPORT = (0xFA, 0xFB, 0xFC, 0xF2)     # Start, Continue, Stop and the place in the song.
 STOP = [0xFC]
+PROGRAM = 0xC0                           # Program change: another sound.
 PEDAL = 64
 ECHO = .1  # Seconds. What an instrument sends back by then is what it got ("soft thru").
 
@@ -471,6 +472,8 @@ class Live:
         return self.patchbay.live['on']
 
     def set(self, plan):
+        if type(plan) is dict and 'program' not in plan:  # From a program that does not know this switch: leave it.
+            plan = dict(plan, program=self.patchbay.live['program'])
         self.patchbay.set_live(plan)
         self.changed()
 
@@ -605,6 +608,8 @@ class Live:
             return plan['clock'][out - 1]
         if status in TRANSPORT:
             return plan['clock'][out - 1] and plan['start'][out - 1]
+        if status & 0xF0 == PROGRAM and not plan['program'][out - 1]:
+            return False
         return status >= 0xF0 or (status & 0x0F) + 1 in plan['channels'][out - 1]
 
     def remember(self, pair, message):

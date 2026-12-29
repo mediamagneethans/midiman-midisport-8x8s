@@ -333,7 +333,7 @@ class PortTests(unittest.TestCase):
 def plan(on=True, clock=(), start=(), **routes):
     """Input n to outputs: n1=[2, 3]. clock and start: the outputs where they are off."""
     return dict(on=on, routes=[routes.get(f'n{n}', []) for n in range(1, 9)],
-                clock=[n not in clock for n in range(1, 9)], start=[n not in start for n in range(1, 9)], channels=no_live()['channels'])
+                clock=[n not in clock for n in range(1, 9)], start=[n not in start for n in range(1, 9)], program=[True] * 8, channels=no_live()['channels'])
 
 
 class LiveTests(Base):
@@ -367,6 +367,22 @@ class LiveTests(Base):
         self.assertEqual(self.after(plan(n1=[1, 2, 3], clock=[2], start=[2, 3]), *song),
                          [(1, 0xFA), (1, 0xF8), (3, 0xF8), (1, 0xF2, 0, 0), (1, 0xFB), (1, 0xC0, 3), (2, 0xC0, 3), (3, 0xC0, 3), (1, 0xFC)])
         self.assertEqual(self.after(plan(n1=[2], clock=[2]), *song), [(2, 0xC0, 3)])  # No clock is no Start either.
+
+    def test_program_changes(self):
+        one = dict(plan(n1=[1, 2]), program=[False] + [True] * 7)
+        self.assertEqual(self.after(one, (1, 0xC3, 5), (1, 0x93, 60, 9), (1, 0xB3, 0, 1)),
+                         [(2, 0xC3, 5), (1, 0x93, 60, 9), (2, 0x93, 60, 9), (1, 0xB3, 0, 1), (2, 0xB3, 0, 1)])
+        self.live.clock = False  # Also when another program sends the clock.
+        self.assertEqual(self.after((1, 0xC3, 5)), [(2, 0xC3, 5)])
+
+    def test_a_plan_without_program_changes(self):
+        old = {key: value for key, value in no_live().items() if key != 'program'}
+        self.assertEqual(patchbay.check_live(old)['program'], [True] * 8)
+        self.live.set(dict(no_live(), program=[False] * 8))
+        self.live.set(old)  # Another program that does not know the switch leaves it alone.
+        self.assertEqual(self.live.patchbay.live['program'], [False] * 8)
+        with self.assertRaises(ValueError):
+            self.live.set(dict(old, program=[1] * 8))
 
     def test_the_channels(self):
         only = no_live()['channels']

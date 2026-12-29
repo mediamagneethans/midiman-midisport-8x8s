@@ -5,7 +5,7 @@ MIDISPORT 8x8/s is a 19-inch rack USB to MIDI-interface (8 DIN in / 8 DIN out, 1
 This interface keeps the hardware patchbay useful, now that its software no longer runs on current computers:
 
 - **A patchbay editor in your browser.** Reads the eight programs that the device uses without a computer, lets you change them by clicking, writes them and checks the result.
-- **USB routing with filters.** The computer passes MIDI on itself, with a filter for MIDI channels, clock and start/stop at each output. The device cannot do that alone.
+- **USB routing with filters.** The computer passes MIDI on itself, with a filter for MIDI channels, clock, start/stop and program changes at each output. The device cannot do that alone.
 - **An installer for Debian and Raspberry Pi OS.** Loads the firmware when you plug the device in, so that Linux sees 8 MIDI inputs and 8 MIDI outputs.
 
 ![The patchbay editor](docs/patchbay.png)
@@ -85,14 +85,14 @@ Without a computer attached, the device does its own routing and nothing can be 
 
 These programs are **Standalone mode**: they work when the MIDISPORT is used without a computer. With a computer attached, that computer decides what goes where. For both, the Mode lamp USB on the device is the right one: it pulses steadily when a computer uses the ports, and blinks when the device works by itself.
 
-### USB mode: filters for channels, clock and start/stop
+### USB mode: filters for channels, clock, start/stop and program changes
 
 ![USB mode, with the switches at the outputs](docs/live.png)
 
 The programs in the device pass on everything or nothing. In **USB mode**, this computer passes MIDI from the inputs to the outputs itself, and can leave things out per output.
 
 1. Choose **USB mode**, next to **Standalone mode**, and connect inputs to outputs. These connections are kept on the computer; the programs in the device stay as they are.
-2. Switch off **clock** for an output that should not follow the tempo, or only **start/stop** for one that should follow the tempo without starting. Without clock there is no start/stop either.
+2. Switch off **clock** for an output that should not follow the tempo, or only **start/stop** for one that should follow the tempo without starting. Without clock there is no start/stop either. Switch off **prog change** for an instrument that should keep its own sound: program changes then do not go there, bank select (a CC) still does.
 3. Click **All channels** at an output to choose which of the 16 MIDI channels go there, for example only channel 10 for a drum machine. SysEx has no channel and always goes through.
 4. **Start USB routing**. Changes then work at once. **Stop USB routing** ends it.
 
