@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """A trial for macOS: talks to the MIDISPORT 8x8/s over USB by itself, without a driver.
 
-Starts the firmware (in memory only: switching the device off removes it), reads the settings and
+Asks the device for its settings as it is. Only when it gives no answer, starts the newer firmware
+(in memory only: switching the device off removes it) and asks again. Then reads the settings and
 the eight programs, and shows what comes in at the MIDI inputs. Writes nothing that the device keeps.
 
     trial.py FIRMWARE_FOLDER [--loop]     --loop: with a MIDI cable from OUT 1 to IN 1
@@ -25,13 +26,14 @@ CPUCS, INTERNAL_END = 0x7F92, 0x1B40   # EZ-USB: the reset register, and the end
 CONTROL = 8                            # The ninth cable, after MIDI 1-8.
 LISTEN = 20
 
-# Normally the device lets go of USB when its firmware starts and connects again as product 1033. On a Mac it then
-# gives no answer. So here the firmware starts without letting go: the chip itself keeps answering macOS under the old
-# name, and the firmware only does the MIDI. Only in the memory of the device, until it is switched off.
-CONNECT = bytes.fromhex('907fd6e04408f0e04404f0e04402f0')   # Let go, and take over the answers to the computer:
+# Switched on, the device already runs firmware of its own, as product 1031 and with the endpoints for MIDI. When the
+# newer firmware starts, it normally lets go of USB and connects again as product 1033; on a Mac it then gives no
+# answer. So here the newer firmware starts without letting go. macOS keeps the connection that it already has, and
+# has no more questions for the device. Only in the memory of the device, until it is switched off.
+CONNECT = bytes.fromhex('907fd6e04408f0e04404f0e04402f0')   # Let go, and connect under a new name:
 STAY = bytes.fromhex('907fd6e04400f0e04404f0e04400f0')      # neither of those.
 CHANGES = ((0x01E5, 'c202', 'd202'),        # Do not wait for a first question of the computer.
-           (0x029A, '1241de', '000000'),    # Do not answer it either: there is none.
+           (0x029A, '1241de', '000000'),    # Do not answer it: there is none.
            (0x030A, '4408', '4400'))        # Do not let go when the computer is silent for a while.
 INPUT, EVEN, ODD = 0x82, 0x02, 0x04         # Where the firmware has its MIDI: all inputs, even and odd cables out.
 
@@ -131,38 +133,51 @@ def unpack(raw):
 
 
 class Midisport:
-    """The device under its old name, 1031, with the firmware running in it."""
+    """The device under its first name, 1031."""
     def __init__(self, device):
         self.device, self.sysex, self.heard, self.problem = device, bytearray(), queue.Queue(), None
+        self.raw = []                  # The first things it said, to show when it gives no answer.
 
     def prepare(self):
-        """Before the firmware starts: switch the chip to the setting that has the endpoints for MIDI."""
+        """Look whether the device offers its endpoints for MIDI, and take it."""
         try:
             settings = self.device.get_active_configuration()
         except Exception:
             self.device.set_configuration()
             settings = self.device.get_active_configuration()
-        fits = None
-        for interface in settings:
-            found = [(e.bEndpointAddress, e.wMaxPacketSize) for e in interface]
-            print(f'  setting {interface.bInterfaceNumber}.{interface.bAlternateSetting}:',
-                  ' '.join(f'{address:02x}/{size}' for address, size in found) or 'no endpoints')
-            if fits is None and {(INPUT, 64), (EVEN, 64), (ODD, 64)} <= set(found):
-                fits = interface
-        if fits is None:
+        found = [(e.bEndpointAddress, e.wMaxPacketSize) for e in settings[(0, 0)]]
+        print('  endpoints:', ' '.join(f'{address:02x}/{size}' for address, size in found))
+        if not {INPUT, EVEN, ODD} <= {address for address, _ in found}:
             raise Stop('the device does not offer the USB endpoints that are needed')
-        self.device.set_interface_altsetting(fits.bInterfaceNumber, fits.bAlternateSetting)
 
     def listen(self):
         """One reader that never gives up in the middle: on a Mac a broken off read can lose data."""
         def reader():
             try:
                 while True:
-                    for packet in unpack(self.device.read(INPUT, 64, 0)):
+                    raw = bytes(self.device.read(INPUT, 64, 0))
+                    if len(self.raw) < 6:
+                        self.raw.append(raw)
+                    for packet in unpack(raw):
                         self.heard.put(packet)
             except Exception as error:
                 self.problem = error
+        self.problem = None
         threading.Thread(target=reader, daemon=True).start()
+
+    def settings(self):
+        """What the device says about itself, or None with the reason on the screen."""
+        self.raw.clear()
+        try:
+            answer = self.ask([*HEAD, SETTINGS_REQUEST, 0xF7], decode_settings)
+        except Exception as error:     # Of the USB library, or because reading stopped.
+            print(f'  {error}')
+            answer = None
+        if answer:
+            print(f'OK: the device answers. Format {answer["format"]}, program {answer["program"]}')
+        else:
+            print('  no answer. It said:', ' | '.join(raw.hex(' ') for raw in self.raw) or 'nothing')
+        return answer
 
     def send(self, cable, message):
         self.device.write(ODD if cable % 2 else EVEN, pack(cable, message), 2000)
@@ -243,15 +258,17 @@ def run(find, folder, with_loop=False, sleep=time.sleep):
     files = [parse((Path(folder) / name).read_text()) for name in ('MidiSportLoader.ihx', FIRMWARE[revision])]
     midisport = Midisport(device)
     midisport.prepare()
-    load(device, [files[0], staying(files[1])])
-    print('OK: the firmware is in the device, read back without errors, and started')
     midisport.listen()
-    sleep(1.5)
-
-    settings = midisport.ask([*HEAD, SETTINGS_REQUEST, 0xF7], decode_settings)
-    if settings is None:
-        raise Stop('the firmware runs, but gives no answer about its settings')
-    print(f'OK: the device answers. Format {settings["format"]}, program {settings["program"]}')
+    print('Asking the device as it is, without loading anything:', flush=True)
+    if midisport.settings() is None:
+        print('Starting the newer firmware:', flush=True)
+        load(device, [files[0], staying(files[1])])
+        print('  in the device, read back without errors, and started', flush=True)
+        sleep(1.5)
+        if midisport.problem:
+            midisport.listen()
+        if midisport.settings() is None:
+            raise Stop('the device gives no answer, with its own firmware or with the newer one')
     programs = [midisport.ask(request(n), lambda raw, n=n: decode(raw, n)) for n in range(1, 9)]
     print(f'{"OK" if None not in programs else "NOT OK"}: {8 - programs.count(None)} of 8 programs read')
     if with_loop:

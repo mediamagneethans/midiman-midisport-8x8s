@@ -27,19 +27,11 @@ def hexfile(*parts):
 FIRMWARE = {0x01E5: 'c202', 0x029A: '1241de', 0x030A: '4408', 0x109D: trial.CONNECT.hex()}
 
 
-class Setting(list):
-    def __init__(self, number, *points):
-        super().__init__(SimpleNamespace(bEndpointAddress=a, wMaxPacketSize=64) for a in points)
-        self.bInterfaceNumber, self.bAlternateSetting = 0, number
-
-
 class Device:
     """Loads like an EZ-USB chip and answers like the device: the loader first, then the real firmware."""
-    settings = [Setting(0), Setting(1, 0x82, 0x02, 0x84, 0x04)]
-
-    def __init__(self, bcd=0x0121, product=0x1031, forgets=None):
-        self.bcdDevice, self.product, self.forgets = bcd, product, forgets
-        self.memory, self.held, self.started, self.written, self.setting = {}, False, [], [], 0
+    def __init__(self, bcd=0x0121, product=0x1031, forgets=None, points=(0x82, 0x84, 0x02, 0x86, 0x04), answers=False):
+        self.bcdDevice, self.product, self.forgets, self.points, self.answers = bcd, product, forgets, points, answers
+        self.memory, self.held, self.started, self.written = {}, False, [], []
         self.queue = queue.Queue()
 
     def ctrl_transfer(self, kind, code, address, index, data, timeout):
@@ -50,7 +42,6 @@ class Device:
         if address == trial.CPUCS:
             self.held = data == b'\x01'
             if not self.held:
-                assert self.setting == 1, 'started before the endpoints were there'
                 self.started.append(dict(self.memory))
         else:
             assert self.held, 'memory changed while the processor runs'
@@ -58,13 +49,11 @@ class Device:
         return len(data)
 
     def get_active_configuration(self):
-        return self.settings
-
-    def set_interface_altsetting(self, interface, setting):
-        self.setting = setting
+        return {(0, 0): [SimpleNamespace(bEndpointAddress=a, wMaxPacketSize=64) for a in self.points]}
 
     def write(self, endpoint, raw, timeout):
-        assert len(self.started) == 2
+        if not self.answers and len(self.started) < 2:
+            raise OSError('timed out')
         for cable, data in trial.unpack(raw):
             assert endpoint == (0x04 if cable % 2 else 0x02)
             self.written.append((cable, data))
@@ -108,10 +97,13 @@ class TrialTest(unittest.TestCase):
         asked = [message[9] for message in control.split(b'\xf7')[:-1]]
         self.assertEqual(asked, [0x42] + [0x41] * 8, 'only questions, no program written')
 
+    def test_loads_nothing_when_the_device_answers_by_itself(self):
+        device = Device(answers=True)
+        self.assertIn('200 of 200', self.go(device))
+        self.assertEqual((device.started, device.memory), ([], {}))
+
     def test_stops_when_something_is_different(self):
-        no_endpoints = Device()
-        no_endpoints.settings = [Setting(0), Setting(1, 0x81)]
-        for device in (None, Device(bcd=0x0130), Device(product=0x1033), Device(forgets=0x1700), no_endpoints):
+        for device in (None, Device(bcd=0x0130), Device(product=0x1033), Device(forgets=0x1700), Device(points=(0x82, 0x02))):
             with self.assertRaises(trial.Stop):
                 self.go(device)
             self.assertLess(len(device.started) if device else 0, 2)
