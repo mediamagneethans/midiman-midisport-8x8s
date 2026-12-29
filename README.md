@@ -12,7 +12,9 @@ This interface keeps the hardware patchbay useful, now that its software no long
 
 ## What has been tested
 
-On a Raspberry Pi 4 with Debian 13 and one real MIDISPORT 8x8/s: loading the firmware, all port names, reading and writing programs, the check afterwards, the lamps, and following Mode, Format and the program chosen with Reset. Programs stay in the device without power. macOS and Windows are untested.
+On a Raspberry Pi 4 with Debian 13 and one real MIDISPORT 8x8/s: loading the firmware, all port names, reading and writing programs, the check afterwards, the lamps, and following Mode, Format and the program chosen with Reset. Programs stay in the device without power. macOS and Windows are untested. Starting by itself and the entry in the desktop menu (`autostart.sh`) have not been tried on a real installation yet.
+
+Known problem: `looptest.sh` in this version does not send to the right port and fails. A fix is being tested.
 
 Use it at your own risk. Writing replaces what was in that program, so download your configuration first.
 
