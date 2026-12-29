@@ -2,7 +2,7 @@
 
 The patchbay editor as an app with a window of its own. No browser, no driver, and Python is inside: it talks to the MIDISPORT 8x8/s over USB itself. The device runs firmware of its own as soon as it is on, so nothing is loaded into it.
 
-**A first version.** With a real device (revision 0110, macOS 26.7.3, Apple silicon) this was tried: reading the settings and the eight programs, writing a program and putting it back, receiving, sending, and Live with its filters. In the Live test all 1202 messages arrived in order, 4.0 ms later as a rule, 9.9 ms in 99 of 100 and 14.9 ms at most. After that the way it talks over USB was changed to be faster; that is not measured with a real device yet.
+**A first version.** With a real device (revision 0110, macOS 26.7.3, Apple silicon) this was tried: reading the settings and the eight programs, writing a program and putting it back, receiving, sending, and USB routing with its filters. In that test all 1202 messages arrived in order, 4.0 ms later as a rule, 9.9 ms in 99 of 100 and 14.9 ms at most. After that the way it talks over USB was changed to be faster; that is not measured with a real device yet.
 
 ## Install
 
@@ -18,12 +18,12 @@ Then connect the MIDISPORT with USB, switch it on, set Mode to USB, and open **M
 
 It asks for no password and changes no setting of the Mac. Run `mac/install.sh` again to update; `mac/install.sh --remove` removes everything except your names and connections in `~/.config/midisport-8x8s`.
 
-Closing the window ends the app, unless **Live** is on: then it goes on without a window, and a click on it in the Dock brings the window back. Quit (⌘Q) always stops it, and ends the notes that are on. While Live is on, the Mac does not go to sleep by itself.
+Closing the window ends the app, unless **USB routing** is on: then it goes on without a window, and a click on it in the Dock brings the window back. Quit (⌘Q) always stops it, and ends the notes that are on. While it is on, the Mac does not go to sleep by itself.
 
 ## Test writing and sending
 
 - `mac/test.sh write` keeps a copy of all eight programs, writes program 8 unchanged, then with one cable different, and puts it back. After each step it reads all eight again.
-- `mac/test.sh midi` sends clock and notes and measures Live. Take everything off the MIDISPORT and connect two MIDI cables: OUT 1 to IN 1, and OUT 2 to IN 2.
+- `mac/test.sh midi` sends clock and notes and measures USB routing. Take everything off the MIDISPORT and connect two MIDI cables: OUT 1 to IN 1, and OUT 2 to IN 2.
 
 Both quit the app first. Open it again afterwards.
 

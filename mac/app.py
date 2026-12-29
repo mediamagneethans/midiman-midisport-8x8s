@@ -107,7 +107,7 @@ class PatchbayApp(AppKit.NSObject):
         style = (AppKit.NSWindowStyleMaskTitled | AppKit.NSWindowStyleMaskClosable | AppKit.NSWindowStyleMaskMiniaturizable
                  | AppKit.NSWindowStyleMaskResizable)
         self.window = AppKit.NSWindow.alloc().initWithContentRect_styleMask_backing_defer_(
-            Foundation.NSMakeRect(0, 0, 1240, 890), style, AppKit.NSBackingStoreBuffered, False)
+            Foundation.NSMakeRect(0, 0, 1240, 800), style, AppKit.NSBackingStoreBuffered, False)
         self.window.setTitle_(NAME)
         self.window.setReleasedWhenClosed_(False)
         self.window.setContentMinSize_(Foundation.NSMakeSize(390, 480))

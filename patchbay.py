@@ -3,7 +3,7 @@
 
 The device keeps eight programs: which inputs go to which outputs when it works without a computer.
 This reads them and writes one at a time, only when you press the button, and reads it back.
-With Live on, this computer passes MIDI from the inputs to the outputs itself, with a filter per output.
+With USB routing on (Live in the code), this computer passes MIDI from the inputs to the outputs itself, with a filter per output.
 
     python3 patchbay.py            then open http://localhost:8808
 
@@ -273,7 +273,7 @@ def check_live(live):
             type(live[key]) is not list or len(live[key]) != 8 or any(type(one) is not bool for one in live[key]) for key in ('clock', 'start')) or (
             type(live['channels']) is not list or len(live['channels']) != 8 or any(
                 type(row) is not list or any(type(one) is not int or one not in CHANNELS for one in row) for row in live['channels'])):
-        raise ValueError('Not a valid Live setting')
+        raise ValueError('Not a valid setting for USB routing')
     check_routes(live['routes'])
     return dict(live, routes=[sorted(set(outs)) for outs in live['routes']], channels=[sorted(set(row)) for row in live['channels']])
 
@@ -525,7 +525,7 @@ class Live:
                 ins, outs, there, self.ready = {}, {}, None, False
                 if self.error != str(exc):
                     self.error = str(exc)
-                    print('Live:', exc, flush=True)
+                    print('USB routing:', exc, flush=True)
             if self.stopping and not ins and not outs:
                 self.queue.put(None)
                 return
@@ -869,9 +869,9 @@ def main():
     parser.add_argument('--control', metavar='NAME', help='part of the name of the control port, if it is not found by itself')
     parser.add_argument('--file', type=Path, default=FILE, help='where the programs and names are kept')
     parser.add_argument('--no-live', action='store_true',
-                        help='leave out Live, for a computer where another program already passes MIDI on')
+                        help='leave out USB mode, for a computer where another program already passes MIDI on')
     parser.add_argument('--clock-elsewhere', action='store_true',
-                        help='Live leaves clock and start/stop to another program on this computer, which reads the switches at /live')
+                        help='USB routing leaves clock and start/stop to another program on this computer, which reads the switches at /live')
     parser.add_argument('--ports', action='store_true', help='show the MIDI inputs of this computer and stop')
     args = parser.parse_args()
     midi = system_midi(args.control)

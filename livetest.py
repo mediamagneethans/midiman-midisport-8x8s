@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""Measures Live on a real MIDISPORT, in about 25 seconds.
+"""Measures USB routing on a real MIDISPORT, in about 25 seconds.
 
 Take everything off the MIDISPORT and connect two MIDI cables: from OUT 1 to IN 1, and from OUT 2 to IN 2.
-Stop other programs that use it, and switch Live off on the page. Then: python3 livetest.py
+Stop other programs that use it, and stop USB routing on the page. Then: python3 livetest.py
 On a Mac: mac/test.sh midi, which stops the editor itself.
 
-It sends clock and notes to OUT 1. They come in at IN 1, Live passes them on to OUT 2, and they come in at IN 2.
-The time between the two is what Live adds, the MIDI cable and USB included. Nothing is written to the device.
+It sends clock and notes to OUT 1. They come in at IN 1, this program passes them on to OUT 2, and they come in at IN 2.
+The time between the two is what that adds, the MIDI cable and USB included. Nothing is written to the device.
 """
 import tempfile
 import time
@@ -60,10 +60,10 @@ def main():
             while not live.ready and time.monotonic() < deadline:
                 time.sleep(.1)
             if not live.ready:
-                raise SystemExit(f'Live does not start: {live.error}')
+                raise SystemExit(f'USB routing does not start: {live.error}')
             begin = time.perf_counter()
             midi.names()
-            print(f'Looking up the names of the ports takes {(time.perf_counter() - begin) * 1000:.1f} ms; Live does that only when it starts')
+            print(f'Looking up the names of the ports takes {(time.perf_counter() - begin) * 1000:.1f} ms; that is done only at the start')
             sent, heard, times = run(midi, live, plan, SECONDS)
             good = True
             for number in (1, 2):
@@ -76,8 +76,8 @@ def main():
                 slow = [(b - heard[1][0][1], (b - a) * 1000) for (_, a), (_, b) in zip(heard[1], heard[2]) if b - a > .005]
                 print(f'More than 5 ms: {len(slow)} times' + ''.join(f'\n  {late:.1f} ms, {at:.1f} s after the start' for at, late in slow[:20]))
                 once = sorted((at - begun) * 1000 for begun, (_, at) in zip(times, heard[1]))
-                print(f'From OUT 1 to IN 1, without Live: {once[len(once) // 2]:.1f} ms as a rule, {once[int(len(once) * .99)]:.1f} ms in 99 of 100')
-                print(f'Later by Live: {late[len(late) // 2]:.1f} ms as a rule, {late[int(len(late) * .99)]:.1f} ms in 99 of 100, {late[-1]:.1f} ms at most')
+                print(f'From OUT 1 to IN 1, without USB routing: {once[len(once) // 2]:.1f} ms as a rule, {once[int(len(once) * .99)]:.1f} ms in 99 of 100')
+                print(f'Later by USB routing: {late[len(late) // 2]:.1f} ms as a rule, {late[int(len(late) * .99)]:.1f} ms in 99 of 100, {late[-1]:.1f} ms at most')
             for name, change, gone in (('Clock off', dict(clock=[False] * 8), (0xF8, 0xFA, 0xFC)), ('Start/stop off', dict(start=[False] * 8), (0xFA, 0xFC))):
                 sent, heard, _ = run(midi, live, dict(plan, **change), 2)
                 right = [message for message, _ in heard[2]] == [message for message in sent if message[0] not in gone]

@@ -5,7 +5,7 @@ MIDISPORT 8x8/s is a 19-inch rack USB to MIDI-interface (8 DIN in / 8 DIN out, 1
 This interface keeps the hardware patchbay useful, now that its software no longer runs on current computers:
 
 - **A patchbay editor in your browser.** Reads the eight programs that the device uses without a computer, lets you change them by clicking, writes them and checks the result.
-- **Live routing with filters.** The computer passes MIDI on itself, with a filter for MIDI channels, clock and start/stop at each output. The device cannot do that alone.
+- **USB routing with filters.** The computer passes MIDI on itself, with a filter for MIDI channels, clock and start/stop at each output. The device cannot do that alone.
 - **An installer for Debian and Raspberry Pi OS.** Loads the firmware when you plug the device in, so that Linux sees 8 MIDI inputs and 8 MIDI outputs.
 
 ![The patchbay editor](docs/patchbay.png)
@@ -19,12 +19,12 @@ You need a MIDISPORT 8x8/s and a computer with Linux, or a Mac. Nothing else: no
 | Debian 13 on a Raspberry Pi 4 | Used with a real device. Starting by itself (`autostart.sh`) is not tried there yet |
 | Ubuntu 22.04 and 24.04 | Installing, starting with the computer, the page and removing tested; not with a real device |
 | Raspberry Pi OS and other Linux with systemd and apt | Should work, not tested |
-| macOS | First version, as an app and without a driver: [mac/README.md](mac/README.md). Reading and writing programs and receiving MIDI worked with a real device (revision 0110, macOS 26.7.3, Apple silicon); all 1202 messages of the Live test arrived, about 4 ms later as a rule with the first version |
+| macOS | First version, as an app and without a driver: [mac/README.md](mac/README.md). Reading and writing programs and receiving MIDI worked with a real device (revision 0110, macOS 26.7.3, Apple silicon); all 1202 messages of the test of USB routing arrived, about 4 ms later as a rule with the first version |
 | Windows | No. We know of no driver for current versions |
 
 On a Windows computer you can still use it: connect the MIDISPORT to a Raspberry Pi and [open the page from your own computer](#patchbay-editor).
 
-Tested with the real device: loading the firmware, all port names, reading and writing programs, the check afterwards, the lamps, and following Mode, Format and the program chosen with Reset. Programs stay in the device without power. Of Live: passing on from one input to one output, and both filters. Live from the page, or with more cables at once, is only tested with simulated MIDI.
+Tested with the real device: loading the firmware, all port names, reading and writing programs, the check afterwards, the lamps, and following Mode, Format and the program chosen with Reset. Programs stay in the device without power. Of USB routing: passing on from one input to one output, and both filters. USB routing from the page, or with more cables at once, is only tested with simulated MIDI.
 
 Use it at your own risk. Writing replaces what was in that program, so download your configuration first.
 
@@ -58,7 +58,7 @@ If you gave `autostart.sh` options, give them again. `./uninstall.sh` removes ev
 
 ## Patchbay editor
 
-After installing, the editor starts by itself with the computer. Choose **MIDISPORT 8x8/s patchbay** in the menu of the desktop, or open http://localhost:8808. It leaves MIDI alone until you open the page or turn on Live.
+After installing, the editor starts by itself with the computer. Choose **MIDISPORT 8x8/s patchbay** in the menu of the desktop, or open http://localhost:8808. It leaves MIDI alone until you open the page or start USB routing.
 
 On a Raspberry Pi without a screen, let it be opened from the other computers on your network, at `http://` + the name of the Pi + `.local:8808`. **There is no password:** everyone on your network can then write to the device.
 
@@ -72,9 +72,9 @@ The page reads the eight programs from the device by itself: when it opens and e
 
 1. Choose a program and click an input on the left. Its cables light up. Then click the outputs on the right that it should go to.
 2. **Write to device** stays grey until you change something. It writes only that program, then reads it back. A dot marks a program with changes that you did not write yet. Reload the page to forget those changes.
-3. **Download configuration** saves all eight programs, the port names and the connections of Live in a file, to keep or to share.
+3. **Download configuration** saves all eight programs, the port names and the connections of USB mode in a file, to keep or to share.
 
-**Load configuration** puts a downloaded file back on the page. Nothing goes to the device until you write, one program at a time. The connections of Live work at once if it is on.
+**Load configuration** puts a downloaded file back on the page. Nothing goes to the device until you write, one program at a time. The connections of USB mode work at once if USB routing is on.
 
 The lamps show signal while the page is open, and the connectors in the drawing turn yellow with them:
 
@@ -83,26 +83,26 @@ The lamps show signal while the page is open, and the connectors in the drawing 
 
 Without a computer attached, the device does its own routing and nothing can be shown.
 
-The programs work when the MIDISPORT is used without a computer. With a computer attached, that computer decides what goes where.
+These programs are **Standalone mode**: they work when the MIDISPORT is used without a computer. With a computer attached, that computer decides what goes where. For both, the Mode lamp USB on the device is the right one: it pulses steadily when a computer uses the ports, and blinks when the device works by itself.
 
-### Live: filters for channels, clock and start/stop
+### USB mode: filters for channels, clock and start/stop
 
-![Live, with the switches at the outputs](docs/live.png)
+![USB mode, with the switches at the outputs](docs/live.png)
 
-The programs in the device pass on everything or nothing. With **Live**, this computer passes MIDI from the inputs to the outputs itself, and can leave things out per output.
+The programs in the device pass on everything or nothing. In **USB mode**, this computer passes MIDI from the inputs to the outputs itself, and can leave things out per output.
 
-1. Choose **Live on this computer**, next to **Programs in the device**, and connect inputs to outputs. These connections are kept on the computer; the programs in the device stay as they are.
+1. Choose **USB mode**, next to **Standalone mode**, and connect inputs to outputs. These connections are kept on the computer; the programs in the device stay as they are.
 2. Switch off **Clock** for an output that should not follow the tempo, or only **Start/stop** for one that should follow the tempo without starting. Without Clock there is no Start/stop either.
 3. Click **All channels** at an output to choose which of the 16 MIDI channels go there, for example only channel 10 for a drum machine. SysEx has no channel and always goes through.
-4. **Start Live**. Changes then work at once. **Stop Live** ends it.
+4. **Start USB routing**. Changes then work at once. **Stop USB routing** ends it.
 
-Live goes on when the page is closed, and is on again when the editor starts, until you turn it off. When you take a cable away or turn it off, notes that are still on are ended. It needs Mode USB and a computer that stays on: without it, the device uses its own program again.
+USB routing goes on when the page is closed, and is on again when the editor starts, until you turn it off. When you take a cable away or turn it off, notes that are still on are ended. It needs Mode USB and a computer that stays on: without it, the device uses its own program again.
 
-Do not use Live next to another program that passes MIDI on to the same outputs: everything would arrive twice. Start the editor with `--no-live` on such a computer.
+Do not use USB routing next to another program that passes MIDI on to the same outputs: everything would arrive twice. Start the editor with `--no-live` on such a computer.
 
-Give an instrument the same name at its input and its output when it is connected with both: Live then stops what such an instrument sends straight back, so that nothing goes round for ever.
+Give an instrument the same name at its input and its output when it is connected with both: USB routing then stops what such an instrument sends straight back, so that nothing goes round for ever.
 
-On a Raspberry Pi 4, all 1202 messages of the test arrived in order, about 2 ms later as a rule and 3 ms in 99 of 100. Two right after the start were 12 ms late, none after that. To measure it on your computer, connect OUT 1 to IN 1 and OUT 2 to IN 2 with nothing else attached, stop Live on the page, and run `python3 livetest.py`.
+On a Raspberry Pi 4, all 1202 messages of the test arrived in order, about 2 ms later as a rule and 3 ms in 99 of 100. Two right after the start were 12 ms late, none after that. To measure it on your computer, connect OUT 1 to IN 1 and OUT 2 to IN 2 with nothing else attached, stop USB routing on the page, and run `python3 livetest.py`.
 
 Options, for `autostart.sh` and `patchbay.py`:
 
@@ -110,8 +110,8 @@ Options, for `autostart.sh` and `patchbay.py`:
 |---|---|
 | `--listen 0.0.0.0` | Open the page from another computer, for example with the editor on a Raspberry Pi. **There is no password:** everyone on your network can then write to the device |
 | `--port 8808` | Another port for the page |
-| `--no-live` | Leave out Live |
-| `--clock-elsewhere` | Live leaves clock and start/stop to another program on this computer. That program reads the switches of the page at `/live`, and can end all notes with a POST to `/panic` |
+| `--no-live` | Leave out USB mode |
+| `--clock-elsewhere` | USB routing leaves clock and start/stop to another program on this computer. That program reads the switches of the page at `/live`, and can end all notes with a POST to `/panic` |
 | `--ports` | Show the names of the MIDI inputs and stop |
 | `--control NAME` | Part of the name of the control port, if it is not found by itself |
 | `--file PATH` | Where the programs and names are kept, normally `~/.config/midisport-8x8s/patchbay.json` |
