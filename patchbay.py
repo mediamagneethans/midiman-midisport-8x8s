@@ -19,6 +19,7 @@ import queue
 import re
 import signal
 import socket
+import socketserver
 import sys
 import threading
 import time
@@ -772,6 +773,13 @@ def leave():
 FILE = Path(os.environ.get('XDG_CONFIG_HOME') or Path.home() / '.config') / 'midisport-8x8s' / 'patchbay.json'
 
 
+class Server(ThreadingHTTPServer):
+    def server_bind(self):
+        """Without the usual search for our own name on the network: slow on a Mac, which also asks permission for it."""
+        socketserver.TCPServer.server_bind(self)
+        self.server_name, self.server_port = self.server_address[:2]
+
+
 class Editor:
     """Everything together: the device, what is kept, the lamps, Live and the page."""
 
@@ -781,7 +789,7 @@ class Editor:
         # Asking for the settings opens ports each time, which could hold up the clock.
         self.lamps = Lamps(midi, sent=getattr(midi, 'sent', sent_bytes), live=live,
                            look=lambda: patchbay.settings if live and live.on else patchbay.look())
-        self.server = ThreadingHTTPServer((address, port), handler(patchbay, self.lamps, live))
+        self.server = Server((address, port), handler(patchbay, self.lamps, live))
         self.port = self.server.server_address[1]
         self.stopping, self.thread = threading.Event(), None
 
